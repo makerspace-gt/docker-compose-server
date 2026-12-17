@@ -94,6 +94,21 @@
     msg: "{{ setup_providers.stdout_lines | reject('match', '^[A-Z], \\[') | list }}"
   tags: [zammad-providers, never]
 
+- name: set up transcription macro
+  community.docker.docker_container_exec:
+    container: zammad-railsserver
+    command: bundle exec rails runner -
+    stdin: "{{ lookup('ansible.builtin.file', role_path + '/scripts/setup_transcription.rb') }}"
+    env:
+      MANUEL_MIGRATE: "{{ zammad_migrate | default('') }}"
+  register: setup_transcription
+  tags: [zammad-transcription, never]
+
+- name: show transcription macro
+  ansible.builtin.debug:
+    msg: "{{ setup_transcription.stdout_lines | reject('match', '^[A-Z], \\[') | list }}"
+  tags: [zammad-transcription, never]
+
 - name: back up zammad
   ansible.builtin.include_tasks:
     file: backup.yaml

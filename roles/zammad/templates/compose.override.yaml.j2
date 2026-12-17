@@ -163,6 +163,10 @@ services:
       timeout: 5s
       start_period: 120s
       retries: 3
+{% if TAILSCALE_AUTHKEY_ZAMMAD is defined %}
+    environment:
+      MANUEL_WHISPER_URL: http://manuel:8081/inference
+{% endif %}
     volumes:
       - ./config/initializers/manuel:/opt/zammad/config/initializers/manuel:ro
     deploy:
