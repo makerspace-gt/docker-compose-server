@@ -124,6 +124,11 @@
     msg: "{{ setup_groups.stdout_lines | reject('match', '^[A-Z], \\[') | list }}"
   tags: [zammad-groups, never]
 
+- name: set up fields
+  ansible.builtin.include_tasks:
+    file: fields.yaml
+  tags: [zammad-fields, zammad-field-values, never]
+
 - name: back up zammad
   ansible.builtin.include_tasks:
     file: backup.yaml

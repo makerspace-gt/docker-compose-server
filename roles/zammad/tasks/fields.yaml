@@ -1,0 +1,83 @@
+---
+# Ticket and guest fields of MANUEL, in two steps:
+#   --tags zammad-fields -e zammad_migrate=apply         adds fields, core workflows and translations
+#   --tags zammad-field-values                           shows which old values would be copied
+#   --tags zammad-field-values -e zammad_migrate=apply   copies them and switches off the old fields
+# The files in manuel/ are copies from https://github.com/makerspace-gt/MANUEL
+
+- name: copy files of manuel
+  ansible.builtin.copy:
+    src: "{{ role_path }}/manuel/"
+    dest: /opt/containers/zammad/manuel/
+    mode: '644'
+    directory_mode: '755'
+  tags: [zammad-fields, zammad-field-values, never]
+
+# Not mounted, so new files need no restart. The trailing dot copies the content, also when it exists
+- name: copy files of manuel into the container
+  ansible.builtin.shell: |
+    docker exec --user root zammad-railsserver mkdir -p /opt/manuel
+    docker cp /opt/containers/zammad/manuel/. zammad-railsserver:/opt/manuel
+  changed_when: false
+  tags: [zammad-fields, zammad-field-values, never]
+
+# Zammad restarts its containers by itself after new columns, which kills this script with 137
+- name: add fields
+  community.docker.docker_container_exec:
+    container: zammad-railsserver
+    command: bundle exec rails runner /opt/manuel/zammad/setup.rb
+    env:
+      MANUEL_PARTS: objects
+  register: add_fields
+  failed_when: add_fields.rc | default(1) not in [0, 137]
+  when: zammad_migrate | default('') == 'apply'
+  tags: [zammad-fields, never]
+
+- name: give zammad time to begin its restart
+  ansible.builtin.pause:
+    seconds: 20
+  when: zammad_migrate | default('') == 'apply'
+  tags: [zammad-fields, never]
+
+- name: wait until zammad is healthy again
+  community.docker.docker_container_info:
+    name: zammad-railsserver
+  register: railsserver
+  until: railsserver.container.State.Health.Status | default('') == 'healthy'
+  retries: 40
+  delay: 10
+  when: zammad_migrate | default('') == 'apply'
+  tags: [zammad-fields, never]
+
+# Fields that exist already stay as they are, so this run needs no restart
+- name: add core workflows and translations
+  community.docker.docker_container_exec:
+    container: zammad-railsserver
+    command: bundle exec rails runner /opt/manuel/zammad/setup.rb
+    env:
+      MANUEL_PARTS: objects,core_workflows,translations
+  register: setup_fields
+  when: zammad_migrate | default('') == 'apply'
+  tags: [zammad-fields, never]
+
+- name: show fields
+  ansible.builtin.debug:
+    msg: "{{ setup_fields.stdout_lines | default(['Nichts angelegt, dafür -e zammad_migrate=apply angeben']) | reject('match', '^([A-Z], \\[|-- |   -> )') | list }}"
+  tags: [zammad-fields, never]
+
+- name: copy values of the old fields
+  community.docker.docker_container_exec:
+    container: zammad-railsserver
+    command: "bundle exec rails runner /opt/manuel/zammad/{{ item }}"
+    env:
+      MANUEL_MIGRATE: "{{ zammad_migrate | default('') }}"
+  loop:
+    - migrate_fields.rb
+    - migrate_guest_fields.rb
+  register: field_values
+  tags: [zammad-field-values, never]
+
+- name: show values
+  ansible.builtin.debug:
+    msg: "{{ field_values.results | map(attribute='stdout_lines') | flatten | reject('match', '^[A-Z], \\[') | list }}"
+  tags: [zammad-field-values, never]
