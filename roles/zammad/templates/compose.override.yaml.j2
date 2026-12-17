@@ -22,6 +22,10 @@ services:
             docker exec zammad-railsserver bundle exec rails r 'Channel.where(area: "Email::Account").update_all(active: false)'
             docker exec zammad-postgresql pg_dump --file=/var/lib/postgresql/data/zammad_production.pg_dump --dbname=zammad_production --username=zammad
             docker exec zammad-railsserver bundle exec rails r 'Channel.where(area: "Email::Account").update_all(active: true)'
+      # Runs after every backup, also after a failed one, so email channels and lock never stay behind
+      POST_COMMANDS_EXIT: |-
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do docker exec zammad-railsserver bundle exec rails r 'Channel.where(area: "Email::Account").update_all(active: true)' && break; sleep 30; done
+            rm -f /run/lock/backup.lock
 {% if UPTIME_KUMA_TOKEN_ZAMMAD is defined %}
       POST_COMMANDS_SUCCESS: |-
         curl -s -o /dev/null "https://{{ UPTIME_KUMA_HOST }}/api/push/{{ UPTIME_KUMA_TOKEN_ZAMMAD }}?status=up&msg=SUCCESS"
