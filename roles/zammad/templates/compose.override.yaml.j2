@@ -17,6 +17,7 @@ services:
         --keep-daily 7
         --keep-weekly 5
         --keep-monthly 12
+        --keep-tag before-update
       PRE_COMMANDS: |-
             docker exec zammad-railsserver bundle exec rails r 'Channel.where(area: "Email::Account").update_all(active: false)'
             docker exec zammad-postgresql pg_dump --file=/var/lib/postgresql/data/zammad_production.pg_dump --dbname=zammad_production --username=zammad
@@ -42,9 +43,9 @@ services:
       zammad-postgresql:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "restic cat config > /dev/null 2>&1"]
+      test: ["CMD-SHELL", "restic --no-lock cat config > /dev/null 2>&1"]
       interval: 5m
-      timeout: 30s
+      timeout: 2m
       retries: 3
       start_period: 30s
 
@@ -120,7 +121,6 @@ services:
 
   zammad-postgresql:
     container_name: zammad-postgresql
-    image: pgautoupgrade/pgautoupgrade:${POSTGRES_VERSION:-17.10-alpine}
     deploy:
       resources:
         limits:
@@ -131,8 +131,12 @@ services:
     container_name: zammad-railsserver
     environment:
       RAILS_TRUSTED_PROXIES: ${RAILS_TRUSTED_PROXIES:-nginx-proxy-manager}
+    labels:
+      # watchtower does not start zammad-init, so the migrations run here after an update
+      com.centurylinklabs.watchtower.lifecycle.post-update: /docker-entrypoint.sh zammad-init
+      com.centurylinklabs.watchtower.lifecycle.post-update-timeout: "0"
     volumes:
-      - ./app/models/ticket.rb:/opt/zammad/app/models/ticket.rb
+      - ./config/initializers/keep_pending_time.rb:/opt/zammad/config/initializers/keep_pending_time.rb:ro
     deploy:
       resources:
         limits:
@@ -156,7 +160,7 @@ services:
       start_period: 120s
       retries: 3
     volumes:
-      - ./app/models/ticket.rb:/opt/zammad/app/models/ticket.rb
+      - ./config/initializers/keep_pending_time.rb:/opt/zammad/config/initializers/keep_pending_time.rb:ro
     deploy:
       resources:
         limits:

@@ -1,0 +1,26 @@
+---
+# Backup before an update - only runs when --tags zammad-backup is set.
+# Run with: ansible-playbook unseven.yaml --tags zammad-backup
+# Same backup as every half hour. The tag before-update keeps the snapshot until the tag is removed.
+
+- name: back up zammad
+  community.docker.docker_container_exec:
+    container: zammad-resticker
+    command: backup
+    env:
+      RESTIC_BACKUP_TAGS: before-update
+
+- name: check that the dump is complete
+  community.docker.docker_container_exec:
+    container: zammad-resticker
+    command: bash -c "tail -c 400 /var/lib/postgresql/data/zammad_production.pg_dump | grep 'database dump complete'"
+
+- name: list kept snapshots
+  community.docker.docker_container_exec:
+    container: zammad-resticker
+    command: restic --no-lock snapshots --tag before-update
+  register: zammad_backup_snapshots
+
+- name: show kept snapshots
+  ansible.builtin.debug:
+    msg: "{{ zammad_backup_snapshots.stdout_lines }}"

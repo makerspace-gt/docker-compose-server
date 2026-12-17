@@ -94,7 +94,7 @@
 - name: restore database dump
   community.docker.docker_container_exec:
     container: zammad-postgresql
-    command: bash -c "psql -U {{ zammad_db_user }} {{ zammad_db_name }} < /var/lib/postgresql/data/restore/{{ zammad_db_name }}.pg_dump"
+    command: bash -c "psql -v ON_ERROR_STOP=1 -U {{ zammad_db_user }} {{ zammad_db_name }} < /var/lib/postgresql/data/restore/{{ zammad_db_name }}.pg_dump"
 
 - name: start all zammad services with recreate
   community.docker.docker_compose_v2:

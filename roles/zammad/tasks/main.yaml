@@ -1,17 +1,10 @@
 ---
-- name: create app/models directory
-  ansible.builtin.file:
-    path: /opt/containers/zammad/app/models
-    state: directory
-    mode: '755'
-
 - name: copy static files
   ansible.builtin.copy:
-    src: "{{ item }}"
-    dest: "/opt/containers/zammad/{{ item }}"
+    src: "{{ role_path }}/files/"
+    dest: /opt/containers/zammad/
     mode: '644'
-  loop:
-    - app/models/ticket.rb
+    directory_mode: '755'
 
 - name: Setting vm.max_map_count for Elasticsearch
   ansible.posix.sysctl:
@@ -30,6 +23,20 @@
 
 - ansible.builtin.include_role:
     name: compose_deploy
+
+# After a minor update, run with: ansible-playbook unseven.yaml --tags all,zammad-searchindex
+- name: rebuild searchindex
+  community.docker.docker_container_exec:
+    container: zammad-railsserver
+    command: bundle exec rake zammad:searchindex:rebuild
+  tags: [zammad-searchindex, never]
+
+- name: back up zammad
+  ansible.builtin.include_tasks:
+    file: backup.yaml
+    apply:
+      tags: [zammad-backup, never]
+  tags: [zammad-backup, never]
 
 - name: restore zammad
   ansible.builtin.include_tasks:
