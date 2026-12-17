@@ -81,7 +81,8 @@ module ManuelVoicemail
     response = Net::HTTP.start(uri.host, uri.port, open_timeout: 10, read_timeout: 600) { |http| http.request(request) }
     raise "whisper answered #{response.code}" if !response.is_a?(Net::HTTPSuccess)
 
-    response.body.to_s.force_encoding('UTF-8').lines.map(&:strip).join("\n").strip
+    # whisper-server puts every segment on its own line, joined it reads as one text
+    response.body.to_s.force_encoding('UTF-8').split.join(' ')
   end
 
   # The tag goes first, so a click while this runs counts as a new request
