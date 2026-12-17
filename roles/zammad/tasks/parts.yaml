@@ -1,0 +1,33 @@
+---
+# Runs the parts of manuel/zammad/setup.rb named in zammad_parts, see the calls in main.yaml:
+#   --tags zammad-contact-data   macro and trigger that take over contact data
+#   --tags zammad-recognition    AI agents for device type and defect with their macro and trigger
+# Only shows what would be added, add -e zammad_migrate=apply to add it. Roll out the role first, the
+# initializers do part of the work
+
+- name: copy files of manuel
+  ansible.builtin.copy:
+    src: "{{ role_path }}/manuel/"
+    dest: /opt/containers/zammad/manuel/
+    mode: '644'
+    directory_mode: '755'
+
+- name: copy files of manuel into the container
+  ansible.builtin.shell: |
+    docker exec --user root zammad-railsserver mkdir -p /opt/manuel
+    docker cp /opt/containers/zammad/manuel/. zammad-railsserver:/opt/manuel
+  changed_when: false
+
+- name: run parts of manuel
+  community.docker.docker_container_exec:
+    container: zammad-railsserver
+    command: bundle exec rails runner -
+    stdin: "{{ lookup('ansible.builtin.file', role_path + '/scripts/setup_parts.rb') }}"
+    env:
+      MANUEL_PARTS: "{{ zammad_parts }}"
+      MANUEL_MIGRATE: "{{ zammad_migrate | default('') }}"
+  register: setup_parts
+
+- name: show parts of manuel
+  ansible.builtin.debug:
+    msg: "{{ setup_parts.stdout_lines | reject('match', '^[A-Z], \\[') | list }}"

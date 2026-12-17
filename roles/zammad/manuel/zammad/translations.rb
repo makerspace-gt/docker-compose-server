@@ -22,6 +22,13 @@ def save_translation(locale, source, target, override:)
   true
 end
 
+# Overviews translate the stored value of a result as a whole, for example
+# "Not repaired::Spare part too expensive", the ticket its two parts. The whole values are added here.
+load File.join(__dir__, 'result_tree.rb') unless defined?(RESULT_TREE)
+RESULT_TREE.each do |(english, german), children|
+  children.each { |child, child_german| tr("#{english}::#{child}", "#{german}::#{child_german}") }
+end
+
 TRANSLATIONS.each do |locale, strings|
   changed = strings.count { |source, target| save_translation(locale, source, target, override: false) }
   puts "Übersetzungen #{locale}: #{strings.size}, davon neu oder geändert #{changed}"

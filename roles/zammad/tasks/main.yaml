@@ -131,8 +131,21 @@
 
 - name: set up contact data
   ansible.builtin.include_tasks:
-    file: contact_data.yaml
+    file: parts.yaml
+    apply:
+      tags: [zammad-contact-data]
+  vars:
+    zammad_parts: inbound,translations
   tags: [zammad-contact-data, never]
+
+- name: set up recognition of device and defect
+  ansible.builtin.include_tasks:
+    file: parts.yaml
+    apply:
+      tags: [zammad-recognition]
+  vars:
+    zammad_parts: ai,translations
+  tags: [zammad-recognition, never]
 
 - name: back up zammad
   ansible.builtin.include_tasks:

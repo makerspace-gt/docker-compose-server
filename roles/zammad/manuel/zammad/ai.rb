@@ -1,0 +1,121 @@
+# AI provider and Ticket Categorizer of MANUEL, loaded by zammad/setup.rb before agents.rb.
+#
+# Provider: with MANUEL_OLLAMA_URL, for example http://manuel:11434, a connection to Ollama serves chat with
+# MANUEL_OLLAMA_MODEL (default qwen3.6:35b-a3b, ADR 23) and embeddings with MANUEL_OLLAMA_EMBEDDING_MODEL
+# (default bge-m3, ADR 21), and the setting ai_provider is switched on. Without the variable nothing changes,
+# a connection set by hand stays.
+#
+# Categorizer: fills the device type of new tickets in Repairs::Requests and Repairs, see
+# docs/adr/0040-mit-dem-ticket-categorizer-von-zammad-beginnen.adoc. It offers the A and B entries of
+# MANUEL_CATEGORIZER_CLASSES (default eval/categorizer/abc.tsv, also in the image and the
+# container). Zammad sends the key of a tree option as its
+# label, so every description starts with the German name, see
+# docs/adr/0059-art-des-geraets-als-durchsuchbares-baum-feld.adoc. d3:9b checks the result afterwards,
+# see zammad/category_check.rb.
+#
+# Problem as reported: a custom agent writes the defect as the guest describes it, with the prompt in
+# zammad/prompts/problem_reported.*, measured with eval/enrich.
+#
+# One macro starts both agents. The trigger does the same for new tickets, it is off until the team switches it
+# on, and a later run never changes active. zammad/agent_guard.rb keeps both from overwriting filled fields,
+# see docs/adr/0075-geraet-und-defekt-auf-klick-erkennen.adoc.
+
+require 'csv'
+
+CATEGORIZER_AGENT = 'MANUEL: Device type'.freeze
+PROBLEM_AGENT = 'MANUEL: Problem as reported'.freeze
+
+ollama_url = ENV['MANUEL_OLLAMA_URL'].presence
+if ollama_url
+  connection = AI::ProviderConnection.find_or_initialize_by(name: 'MANUEL Ollama')
+  connection.assign_attributes(
+    provider:          'ollama',
+    config:            { 'url'             => ollama_url.chomp('/'),
+                         'model'           => ENV.fetch('MANUEL_OLLAMA_MODEL', 'qwen3.6:35b-a3b'),
+                         'embedding_model' => ENV.fetch('MANUEL_OLLAMA_EMBEDDING_MODEL', 'bge-m3') },
+    default_chat:      true,
+    default_embedding: true,
+  )
+  connection.save! if connection.new_record? || connection.changed?
+  Setting.set('ai_provider', true) if !Setting.get('ai_provider')
+  puts "KI-Anbieter #{connection.name} mit #{connection.config['model']} und #{connection.config['embedding_model']}"
+end
+
+# The agents that macro and trigger start together
+recognise = []
+
+classes_path = ENV.fetch('MANUEL_CATEGORIZER_CLASSES', File.expand_path('../eval/categorizer/abc.tsv', __dir__))
+catalog_path = ENV.fetch('MANUEL_CATALOG', File.expand_path('../katalog/kategorien.tsv', __dir__))
+
+if File.exist?(classes_path) && File.exist?(catalog_path) && ObjectManager::Attribute.get(object: 'Ticket', name: 'device_type')
+  catalog = CSV.read(catalog_path, col_sep: "\t", headers: true, quote_char: "\x00").to_h { |row| [row['key'], row] }
+  chosen = CSV.read(classes_path, col_sep: "\t", headers: true, quote_char: "\x00")
+              .select { |row| %w[A B].include?(row['class']) && catalog.key?(row['key']) }
+  descriptions = chosen.to_h do |row|
+    entry = catalog[row['key']]
+    [row['key'], [entry['name'], entry['description']].compact_blank.map { |text| text.strip.chomp('.') }.join('. ')]
+  end
+
+  agent = AI::Agent.find_or_initialize_by(name: CATEGORIZER_AGENT)
+  agent.assign_attributes(
+    agent_type:           'TicketCategorizer',
+    type_enrichment_data: { 'category' => 'device_type', 'multiple' => false },
+    definition:           { 'instruction_context' => { 'object_attributes' => { 'placeholder.category' => descriptions } } },
+    action_definition:    {},
+    note:                 'Device type of new tickets from the A and B entries of the catalog, ADR 40',
+  )
+  agent_save(agent, true)
+
+  recognise << agent
+  puts "Agent #{agent.name} mit #{descriptions.size} Einträgen, aktiv #{agent.active}"
+else
+  puts 'Categorizer übersprungen, Liste der Klassen, Katalog oder Feld device_type fehlt'
+end
+
+if ObjectManager::Attribute.get(object: 'Ticket', name: 'problem_reported')
+  prompt = ->(part) { File.read(File.join(__dir__, 'prompts', "problem_reported.#{part}.md"), encoding: 'utf-8').strip }
+  agent = AI::Agent.find_or_initialize_by(name: PROBLEM_AGENT)
+  agent.assign_attributes(
+    agent_type:        'CustomAIAgent',
+    definition:        {
+      'role_description' => prompt.('role'),
+      'instruction'      => prompt.('instruction'),
+      'entity_context'   => { 'object_attributes' => ['title'], 'articles' => 'all' },
+      'result_structure' => { 'problem_reported' => 'string' },
+    },
+    action_definition: {
+      'mapping'           => { 'ticket.problem_reported' => { 'value' => '#{ai_agent_result.problem_reported}' } }, # rubocop:disable Lint/InterpolationCheck
+      'skip_blank_values' => true,
+    },
+    note:              'Defect as the guest describes it, ADR 75',
+  )
+  agent_save(agent, true)
+  recognise << agent
+  puts "Agent #{agent.name}, aktiv #{agent.active}"
+end
+
+if recognise.any?
+  perform = { 'ai.ai_agent' => { 'ai_agent_id' => recognise.map(&:id) } }
+
+  macro = Macro.find_or_initialize_by(name: tr('Recognise device and defect', 'Gerät und Defekt erkennen'))
+  macro.assign_attributes(perform: perform, ux_flow_next_up: 'none',
+                          note: 'Fills the empty fields device type and problem as reported, ADR 75')
+  agent_save(macro, true)
+
+  # Took only the device type before
+  Trigger.find_by(name: 'Repairs: Categorize device type')&.update!(name: 'Repairs: Recognise device and defect', updated_by_id: 1)
+  trigger = Trigger.find_or_initialize_by(name: tr('Repairs: Recognise device and defect', 'Repairs: Gerät und Defekt erkennen'))
+  trigger.assign_attributes(
+    condition:                { 'operator' => 'AND', 'conditions' => [
+      { 'name' => 'ticket.action', 'operator' => 'is', 'value' => 'create' },
+      { 'name' => 'ticket.group_id', 'operator' => 'is', 'value' => Group.where(name: ['Repairs', 'Repairs::Requests']).order(:id).ids.map(&:to_s) },
+      { 'name' => 'ticket.tags', 'operator' => 'contains one not', 'value' => 'spam, no-info, delete, obsolete, EUReCA' },
+    ] },
+    perform:                  perform,
+    activator:                'action',
+    execution_condition_mode: 'selective',
+    note:                     'Does the same as the macro for every new request, ADR 75',
+  )
+  agent_save(trigger, false)
+  puts "Makro #{macro.name}, aktiv #{macro.active}, Trigger #{trigger.name}, aktiv #{trigger.active}"
+end
