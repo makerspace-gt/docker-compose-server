@@ -1,0 +1,19 @@
+Name kontrolliert
+Einverständnis zur Hausordnung abgefragt
+Interesse am Newsletter abgefragt
+Kontaktdaten kontrolliert
+Um Fördermitgliedschaft gebeten
+Feld Art des Geräts geprüft
+Feld Marke geprüft
+Feld Bezeichnung geprüft
+Feld Baujahr geprüft
+Feld Alter in Jahren geprüft
+Feld Angabe zum Alter geprüft
+Feld Stromversorgung geprüft
+Feld Defekt laut Anmeldung geprüft
+Feld Gefahren geprüft
+Feld VDE 0701/0702 geprüft
+Reparateur*in zugewiesen
+Vorschläge von MANUEL geprüft und als hilfreich oder nicht hilfreich markiert
+Ergebnis eingetragen
+Geschlossen oder terminiert

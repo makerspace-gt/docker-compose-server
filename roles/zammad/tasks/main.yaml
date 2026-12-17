@@ -144,7 +144,7 @@
     apply:
       tags: [zammad-recognition]
   vars:
-    zammad_parts: ai,translations
+    zammad_parts: ai,title,checklists,translations
   tags: [zammad-recognition, never]
 
 - name: back up zammad

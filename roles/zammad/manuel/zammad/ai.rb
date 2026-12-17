@@ -16,14 +16,19 @@
 # Problem as reported: a custom agent writes the defect as the guest describes it, with the prompt in
 # zammad/prompts/problem_reported.*, measured with eval/enrich.
 #
-# One macro starts both agents. The trigger does the same for new tickets, it is off until the team switches it
-# on, and a later run never changes active. zammad/agent_guard.rb keeps both from overwriting filled fields,
+# Device details: a custom agent takes over brand, model, age and power source when the guest names them, with the
+# prompt in zammad/prompts/device_details.*. zammad/catalog_defaults.rb suggests power source, hazards and safety
+# test from the device type.
+#
+# One macro starts all three agents. The trigger does the same for new tickets, it is off until the team switches it
+# on, and a later run never changes active. zammad/agent_guard.rb keeps them from overwriting filled fields,
 # see docs/adr/0075-geraet-und-defekt-auf-klick-erkennen.adoc.
 
 require 'csv'
 
 CATEGORIZER_AGENT = 'MANUEL: Device type'.freeze
 PROBLEM_AGENT = 'MANUEL: Problem as reported'.freeze
+DETAILS_AGENT = 'MANUEL: Device details'.freeze
 
 ollama_url = ENV['MANUEL_OLLAMA_URL'].presence
 if ollama_url
@@ -94,12 +99,39 @@ if ObjectManager::Attribute.get(object: 'Ticket', name: 'problem_reported')
   puts "Agent #{agent.name}, aktiv #{agent.active}"
 end
 
+DETAILS = %w[brand device_model year_of_manufacture product_age product_age_qualifier power_supply].freeze
+if DETAILS.all? { |name| ObjectManager::Attribute.get(object: 'Ticket', name: name) }
+  prompt = ->(part) { File.read(File.join(__dir__, 'prompts', "device_details.#{part}.md"), encoding: 'utf-8').strip }
+  options = lambda do |name|
+    ObjectManager::Attribute.get(object: 'Ticket', name: name).data_option[:options].keys.compact_blank.index_with { '' }
+  end
+  agent = AI::Agent.find_or_initialize_by(name: DETAILS_AGENT)
+  agent.assign_attributes(
+    agent_type:        'CustomAIAgent',
+    definition:        {
+      'role_description'    => prompt.('role'),
+      'instruction'         => prompt.('instruction'),
+      'instruction_context' => { 'object_attributes' => %w[product_age_qualifier power_supply].index_with { |name| options.(name) } },
+      'entity_context'      => { 'object_attributes' => ['title'], 'articles' => 'all' },
+      'result_structure'    => DETAILS.index_with { 'string' },
+    },
+    action_definition: {
+      'mapping'           => DETAILS.to_h { |name| ["ticket.#{name}", { 'value' => "\#{ai_agent_result.#{name}}" }] },
+      'skip_blank_values' => true,
+    },
+    note:              'Brand, model, age and power source named by the guest, ADR 75',
+  )
+  agent_save(agent, true)
+  recognise << agent
+  puts "Agent #{agent.name}, aktiv #{agent.active}"
+end
+
 if recognise.any?
   perform = { 'ai.ai_agent' => { 'ai_agent_id' => recognise.map(&:id) } }
 
   macro = Macro.find_or_initialize_by(name: tr('Recognise device and defect', 'Gerät und Defekt erkennen'))
   macro.assign_attributes(perform: perform, ux_flow_next_up: 'none',
-                          note: 'Fills the empty fields device type and problem as reported, ADR 75')
+                          note: 'Fills the empty fields for device, age, power source and problem as reported, ADR 75')
   agent_save(macro, true)
 
   # Took only the device type before
@@ -118,4 +150,18 @@ if recognise.any?
   )
   agent_save(trigger, false)
   puts "Makro #{macro.name}, aktiv #{macro.active}, Trigger #{trigger.name}, aktiv #{trigger.active}"
+end
+
+# Tickets that got their device type before zammad/catalog_defaults.rb was there. Without callbacks, so no
+# trigger fires. Only while all three fields are empty.
+if defined?(ManuelCatalogDefaults)
+  count = Ticket.where.not(device_type: [nil, '']).find_each.count do |ticket|
+    next false if %w[power_supply hazards safety_test].any? { |field| ticket[field].present? }
+
+    values = ManuelCatalogDefaults.suggestions(ticket[:device_type], nil).compact_blank
+    values.any? && ticket.update_columns(values) # rubocop:disable Rails/SkipsModelValidations
+  end
+  puts "Vorschläge aus dem Katalog: in #{count} Tickets nachgetragen"
+else
+  puts 'Vorschläge aus dem Katalog: catalog_defaults.rb nicht geladen'
 end

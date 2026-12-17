@@ -29,7 +29,7 @@ def agent_save(record, active)
   record
 end
 
-ALL_PARTS = %w[system groups objects core_workflows macros knowledge_base overviews scheduler inbound press workflows
+ALL_PARTS = %w[system groups objects core_workflows macros knowledge_base overviews scheduler inbound press workflows title
                ai agents checklists text_modules templates translations].freeze
 
 # MANUEL_PARTS=objects,core_workflows,translations runs only these, for an existing Zammad that takes over
