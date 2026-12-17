@@ -45,6 +45,22 @@
     command: bundle exec rake zammad:searchindex:rebuild
   tags: [zammad-searchindex, never]
 
+# Only shows what would change, add -e zammad_migrate=apply to change it
+- name: migrate contacts
+  community.docker.docker_container_exec:
+    container: zammad-railsserver
+    command: bundle exec rails runner -
+    stdin: "{{ lookup('ansible.builtin.file', role_path + '/scripts/migrate_contacts.rb') }}"
+    env:
+      MANUEL_MIGRATE: "{{ zammad_migrate | default('') }}"
+  register: migrate_contacts
+  tags: [zammad-contacts, never]
+
+- name: show migrated contacts
+  ansible.builtin.debug:
+    msg: "{{ migrate_contacts.stdout_lines | reject('match', '^[A-Z], \\[') | list }}"
+  tags: [zammad-contacts, never]
+
 - name: back up zammad
   ansible.builtin.include_tasks:
     file: backup.yaml
