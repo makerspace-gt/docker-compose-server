@@ -129,6 +129,11 @@
     file: fields.yaml
   tags: [zammad-fields, zammad-field-values, never]
 
+- name: set up contact data
+  ansible.builtin.include_tasks:
+    file: contact_data.yaml
+  tags: [zammad-contact-data, never]
+
 - name: back up zammad
   ansible.builtin.include_tasks:
     file: backup.yaml
