@@ -109,6 +109,21 @@
     msg: "{{ setup_transcription.stdout_lines | reject('match', '^[A-Z], \\[') | list }}"
   tags: [zammad-transcription, never]
 
+- name: set up groups and roles
+  community.docker.docker_container_exec:
+    container: zammad-railsserver
+    command: bundle exec rails runner -
+    stdin: "{{ lookup('ansible.builtin.file', role_path + '/scripts/setup_groups.rb') }}"
+    env:
+      MANUEL_MIGRATE: "{{ zammad_migrate | default('') }}"
+  register: setup_groups
+  tags: [zammad-groups, never]
+
+- name: show groups and roles
+  ansible.builtin.debug:
+    msg: "{{ setup_groups.stdout_lines | reject('match', '^[A-Z], \\[') | list }}"
+  tags: [zammad-groups, never]
+
 - name: back up zammad
   ansible.builtin.include_tasks:
     file: backup.yaml
