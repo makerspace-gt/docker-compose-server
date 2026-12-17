@@ -39,11 +39,29 @@
     - not templates_result.changed
 
 # After a minor update, run with: ansible-playbook unseven.yaml --tags all,zammad-searchindex
-- name: rebuild searchindex
-  community.docker.docker_container_exec:
-    container: zammad-railsserver
-    command: bundle exec rake zammad:searchindex:rebuild
+# The scheduler must not write while the indexes are dropped and created, otherwise the rebuild fails
+- name: rebuild searchindex without scheduler
   tags: [zammad-searchindex, never]
+  block:
+    - name: stop scheduler
+      community.docker.docker_compose_v2:
+        project_src: /opt/containers/zammad
+        state: stopped
+        services:
+          - zammad-scheduler
+
+    - name: rebuild searchindex
+      community.docker.docker_container_exec:
+        container: zammad-railsserver
+        command: bundle exec rake zammad:searchindex:rebuild
+  always:
+    - name: start scheduler
+      community.docker.docker_compose_v2:
+        project_src: /opt/containers/zammad
+        state: present
+        dependencies: false
+        services:
+          - zammad-scheduler
 
 # Only shows what would change, add -e zammad_migrate=apply to change it
 - name: migrate contacts
