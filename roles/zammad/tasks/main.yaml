@@ -79,6 +79,21 @@
     msg: "{{ migrate_contacts.stdout_lines | reject('match', '^[A-Z], \\[') | list }}"
   tags: [zammad-contacts, never]
 
+- name: set up ai providers
+  community.docker.docker_container_exec:
+    container: zammad-railsserver
+    command: bundle exec rails runner -
+    stdin: "{{ lookup('ansible.builtin.file', role_path + '/scripts/setup_providers.rb') }}"
+    env:
+      MANUEL_MIGRATE: "{{ zammad_migrate | default('') }}"
+  register: setup_providers
+  tags: [zammad-providers, never]
+
+- name: show ai providers
+  ansible.builtin.debug:
+    msg: "{{ setup_providers.stdout_lines | reject('match', '^[A-Z], \\[') | list }}"
+  tags: [zammad-providers, never]
+
 - name: back up zammad
   ansible.builtin.include_tasks:
     file: backup.yaml
