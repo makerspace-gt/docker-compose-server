@@ -5,6 +5,7 @@
     dest: /opt/containers/zammad/
     mode: '644'
     directory_mode: '755'
+  register: static_files
 
 - name: Setting vm.max_map_count for Elasticsearch
   ansible.posix.sysctl:
@@ -23,6 +24,19 @@
 
 - ansible.builtin.include_role:
     name: compose_deploy
+
+# Zammad reads the initializers only at startup, changed templates have already recreated all containers
+- name: restart zammad
+  community.docker.docker_compose_v2:
+    project_src: /opt/containers/zammad
+    state: restarted
+    services:
+      - zammad-railsserver
+      - zammad-scheduler
+      - zammad-nginx
+  when:
+    - static_files.changed
+    - not templates_result.changed
 
 # After a minor update, run with: ansible-playbook unseven.yaml --tags all,zammad-searchindex
 - name: rebuild searchindex
