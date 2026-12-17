@@ -111,10 +111,28 @@
   delay: 5
   until: init_info.container.State.Status == "exited" and init_info.container.State.ExitCode == 0
 
-- name: rebuild searchindex
-  community.docker.docker_container_exec:
-    container: zammad-railsserver
-    command: bundle exec rake zammad:searchindex:rebuild
+# The scheduler must not write while the indexes are dropped and created, otherwise the rebuild fails
+- name: rebuild searchindex without scheduler
+  block:
+    - name: stop scheduler
+      community.docker.docker_compose_v2:
+        project_src: /opt/containers/zammad
+        state: stopped
+        services:
+          - zammad-scheduler
+
+    - name: rebuild searchindex
+      community.docker.docker_container_exec:
+        container: zammad-railsserver
+        command: bundle exec rake zammad:searchindex:rebuild
+  always:
+    - name: start scheduler
+      community.docker.docker_compose_v2:
+        project_src: /opt/containers/zammad
+        state: present
+        dependencies: false
+        services:
+          - zammad-scheduler
 
 - name: delete restore directory
   community.docker.docker_container_exec:
