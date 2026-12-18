@@ -8,9 +8,9 @@
 # request counts as Repairs. Other requests keep the title of the guest.
 #
 # The macro sets the tag retitle, so the title can be rebuilt by hand, in every group and state. Without a device
-# type the old title stays, see zammad/tree_select_label.rb. A title changed by hand gets the tag manual-title
-# there and stays until somebody uses the macro or removes the tag. The title itself comes from the trigger on
-# the server, the classic interface would fill a macro title in the browser, where the names are missing.
+# type the old title stays, see zammad/tree_select_label.rb. A title changed by hand stays there until somebody
+# uses the macro, without a tag. The title itself comes from the trigger on the server, the classic interface
+# would fill a macro title in the browser, where the names are missing.
 
 group_id = ->(name) { [Group.find_by!(name: name).id.to_s] }
 scheduled_id = [Ticket::State.find_by!(name: 'pending reminder').id.to_s]
@@ -61,3 +61,15 @@ macro.assign_attributes(perform: { 'ticket.tags' => { 'operator' => 'add', 'valu
 agent_save(macro, true)
 
 puts "Betreff: Trigger #{trigger.name}, aktiv #{trigger.active}, Makro #{macro.name}, aktiv #{macro.active}"
+
+# Titles the trigger wrote before preferences['manuel_title'] existed, so they keep following brand and device.
+# update_columns, so no history, notification or new updated_at.
+preference = ManuelTreeSelectLabel::TitleStrip::PREFERENCE
+remembered = Ticket.where.not(device_type: [nil, '']).find_each.count do |ticket|
+  next false if ticket.preferences&.dig(preference).present? || !ticket.send(:manuel_generated_title?)
+
+  ticket.update_columns(preferences: (ticket.preferences || {}).merge(preference => ticket.title)) # rubocop:disable Rails/SkipsModelValidations
+end
+# the tag of the first version from 18.12.2026, no longer used
+manual = Tag::Item.find_by(name: 'manual-title')&.then { |item| Tag.where(tag_item_id: item.id).destroy_all.size } || 0
+puts "Betreff gemerkt bei #{remembered} Tickets, Tag manual-title entfernt bei #{manual}"

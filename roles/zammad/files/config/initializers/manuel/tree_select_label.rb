@@ -11,8 +11,9 @@
 # the title of a ticket without device type, because the trigger would leave it there. A title that ends with
 # the name of the device type gets the column title of the catalog instead, when there is one, so
 # "Oral-B Zahnbürste, elektrisch" becomes "Oral-B elektrische Zahnbürste".
-# A title somebody changes by hand gets the tag manual-title, and the trigger leaves it from then on. Only the
-# macro replaces it and removes the tag. Removing the tag by hand switches the trigger on again.
+# A trigger or job replaces a title with brand and device only when the old one is empty, the placeholder, the
+# last title of a rule or never changed, like the one of the guest. A title somebody set by hand stays until the
+# macro. The last title of a rule is kept in preferences['manuel_title'], so nobody has to see or remove a tag.
 
 module ManuelTreeSelectLabel
   TREE_TYPES = %w[tree_select multi_tree_select].freeze
@@ -53,11 +54,18 @@ module ManuelTreeSelectLabel
     extend ActiveSupport::Concern
 
     PLACEHOLDER = 'Betreff wird gesetzt'.freeze
-    MANUAL_TAG = 'manual-title'.freeze
+    PREFERENCE = 'manuel_title'.freeze
 
     included do
       before_save :manuel_strip_title, if: -> { title.present? && will_save_change_to_title? }
-      after_save :manuel_tag_manual_title, if: -> { !@manuel_manual_title.nil? }
+    end
+
+    # Triggers, jobs, macros and agents save through here, a person in the ticket does not
+    def perform_changes(performable, *, **, &)
+      previous, @manuel_performable = @manuel_performable, performable
+      super
+    ensure
+      @manuel_performable = previous
     end
 
     private
@@ -68,18 +76,30 @@ module ManuelTreeSelectLabel
         self.title = title_in_database if device_type.blank? && title_in_database.present?
         return
       end
-      return if new_record? || !has_attribute?(:device_type)
+      return if new_record? || !has_attribute?(:device_type) || !manuel_generated_title?
 
-      if !manuel_generated_title?
-        @manuel_manual_title = true
-      elsif title_in_database == PLACEHOLDER
-        # the macro, the trigger has already removed its tag
-        @manuel_manual_title = false
-      elsif tag_list.include?(MANUAL_TAG)
+      if manuel_rule? && !manuel_replaceable_title?
         self.title = title_in_database
         return
       end
       manuel_short_title
+      self.preferences = (preferences || {}).merge(PREFERENCE => title)
+    end
+
+    def manuel_rule?
+      @manuel_performable.is_a?(Trigger) || @manuel_performable.is_a?(Job)
+    end
+
+    # Whether the old title came from the guest, the macro or a rule, and not from a person in the ticket
+    def manuel_replaceable_title?
+      old = title_in_database.to_s.strip
+      return true if old.blank? || old == PLACEHOLDER || old == preferences&.dig(PREFERENCE)
+
+      object = History::Object.lookup(name: 'Ticket')
+      attribute = History::Attribute.lookup(name: 'title')
+      return true if object.nil? || attribute.nil?
+
+      History.where(history_object_id: object.id, history_attribute_id: attribute.id, o_id: id).none?
     end
 
     # Whether the title is the one of the trigger in zammad/title.rb, with the name or the short name
@@ -89,11 +109,6 @@ module ManuelTreeSelectLabel
       name = ManuelTreeSelectLabel.name(ObjectManager::Attribute.get(object: 'Ticket', name: 'device_type'), device_type)
       short = defined?(ManuelCatalogDefaults) ? ManuelCatalogDefaults.title(device_type) : ''
       [name, short].compact_blank.any? { |part| title == "#{brand} #{part}".strip }
-    end
-
-    def manuel_tag_manual_title
-      manual, @manuel_manual_title = @manuel_manual_title, nil
-      manual ? tag_add(MANUAL_TAG, updated_by_id) : tag_remove(MANUAL_TAG, updated_by_id)
     end
 
     def manuel_short_title
