@@ -1,0 +1,134 @@
+services:
+  n8n:
+    container_name: n8n
+    image: docker.n8n.io/n8nio/n8n:{{ N8N_VERSION }}
+    restart: unless-stopped
+    environment:
+      N8N_HOST: "{{ N8N_FQDN }}"
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: "https://{{ N8N_FQDN }}/"
+      N8N_PROXY_HOPS: "1"
+      GENERIC_TIMEZONE: Europe/Berlin
+      TZ: Europe/Berlin
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      EXECUTIONS_DATA_PRUNE: "true"
+      # hours, 14 days
+      EXECUTIONS_DATA_MAX_AGE: "336"
+      # below the memory limit, so node frees memory before the container is killed
+      NODE_OPTIONS: --max-old-space-size=768
+    volumes:
+      - n8n-data:/home/node/.n8n
+    labels:
+      traefik.docker.network: proxy
+      traefik.enable: "true"
+      traefik.http.routers.n8n-secure.entrypoints: websecure
+      traefik.http.routers.n8n-secure.middlewares: default@file
+      traefik.http.routers.n8n-secure.rule: Host(`{{ N8N_FQDN }}`)
+      traefik.http.routers.n8n-secure.service: n8n
+      traefik.http.routers.n8n-secure.tls: "true"
+      traefik.http.routers.n8n-secure.tls.certresolver: http_resolver
+      traefik.http.routers.n8n.entrypoints: web
+      traefik.http.routers.n8n.rule: Host(`{{ N8N_FQDN }}`)
+      traefik.http.services.n8n.loadbalancer.server.port: "5678"
+    networks:
+      default: null
+      proxy: null
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # The database is SQLite in the volume, n8n writes it seldom, so the copy of the volume is enough
+  n8n-resticker:
+    image: mazzolino/restic
+    container_name: n8n-resticker
+    hostname: {{ ansible_host }}
+    restart: unless-stopped
+    environment:
+      BACKUP_CRON: "0 */30 0-2,6-23 * * *"
+      RESTIC_BACKUP_SOURCES: /data
+      RESTIC_BACKUP_ARGS: >-
+        --retry-lock 7m
+        --tag n8n
+      RESTIC_FORGET_ARGS: >-
+        --keep-last 10
+        --keep-daily 7
+        --keep-weekly 5
+        --keep-monthly 12
+{% if UPTIME_KUMA_TOKEN_N8N is defined %}
+      POST_COMMANDS_SUCCESS: |-
+        curl -s -o /dev/null "https://{{ UPTIME_KUMA_HOST }}/api/push/{{ UPTIME_KUMA_TOKEN_N8N }}?status=up&msg=SUCCESS"
+      POST_COMMANDS_FAILURE: |-
+        curl -s -o /dev/null "https://{{ UPTIME_KUMA_HOST }}/api/push/{{ UPTIME_KUMA_TOKEN_N8N }}?status=down&msg=FAILURE"
+      POST_COMMANDS_INCOMPLETE: |-
+        curl -s -o /dev/null "https://{{ UPTIME_KUMA_HOST }}/api/push/{{ UPTIME_KUMA_TOKEN_N8N }}?status=down&msg=INCOMPLETE"
+{% endif %}
+    env_file:
+      - /opt/containers/resticker/.env
+    volumes:
+      - n8n-data:/data/
+      - /opt/containers/resticker/rclone.conf:/run/secrets/rclone.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "restic cat config > /dev/null 2>&1"]
+      interval: 5m
+      timeout: 30s
+      retries: 3
+      start_period: 30s
+{% if TAILSCALE_AUTHKEY_N8N is defined %}
+
+  # n8n reaches SearXNG and Ollama on MANUEL as http://manuel:<port>, this container forwards it through the
+  # tailnet with the tag tag:n8n, see docs/inbetriebnahme.md of MANUEL
+  n8n-tailscale:
+    image: tailscale/tailscale:v1.106
+    container_name: n8n-tailscale
+    hostname: n8n
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: "{{ TAILSCALE_AUTHKEY_N8N }}"
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      TS_TAILNET_TARGET_FQDN: "{{ TAILSCALE_TARGET_N8N }}"
+      TS_ENABLE_HEALTH_CHECK: "true"
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - net_admin
+      - net_raw
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    networks:
+      default:
+        aliases:
+          - manuel
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9002/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+{% endif %}
+
+networks:
+  default:
+  proxy:
+    external: true
+
+volumes:
+  n8n-data:
+    driver: local
+{% if TAILSCALE_AUTHKEY_N8N is defined %}
+  tailscale-state:
+{% endif %}

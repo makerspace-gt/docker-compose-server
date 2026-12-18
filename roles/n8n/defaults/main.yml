@@ -1,0 +1,8 @@
+---
+# defaults file for n8n
+
+N8N_FQDN: "n8n.{{ ansible_host }}"
+# the stable line of n8n, see https://hub.docker.com/r/n8nio/n8n/tags
+N8N_VERSION: "3.6.8"
+# MANUEL in the tailnet, same target as Zammad
+TAILSCALE_TARGET_N8N: "{{ TAILSCALE_TARGET_ZAMMAD | default('') }}"
