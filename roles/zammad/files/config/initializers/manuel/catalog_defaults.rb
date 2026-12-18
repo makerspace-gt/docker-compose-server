@@ -29,9 +29,15 @@ module ManuelCatalogDefaults
       rows = path ? CSV.read(path, col_sep: "\t", headers: true, liberal_parsing: true, quote_char: "\x00", encoding: 'utf-8') : []
       rows.to_h do |row|
         split = ->(column) { row[column].to_s.split('|').map(&:strip).compact_blank }
-        [row['key'], { power: split.('power').filter_map { |name| POWER[name] }, hazards: split.('hazards') }]
+        [row['key'], { power: split.('power').filter_map { |name| POWER[name] }, hazards: split.('hazards'),
+                       title: row['title'].to_s.strip }]
       end
     end
+  end
+
+  # The short name for the ticket subject, empty when the name itself fits, see zammad/tree_select_label.rb
+  def title(device_type)
+    catalog.fetch(device_type.to_s, NOTHING)[:title].to_s
   end
 
   def suggestions(device_type, power_supply)

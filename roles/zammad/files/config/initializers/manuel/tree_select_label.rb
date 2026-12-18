@@ -8,7 +8,11 @@
 # Both get the name of the option in the language of Zammad. In trees whose values are paths of names, like
 # "gelungen::hat noch Garantie", they get the last part only. Titles lose surrounding spaces, so the title
 # of the trigger without brand gives "Beamer". The placeholder of the macro in zammad/title.rb does not replace
-# the title of a ticket without device type, because the trigger would leave it there.
+# the title of a ticket without device type, because the trigger would leave it there. A title that ends with
+# the name of the device type gets the column title of the catalog instead, when there is one, so
+# "Oral-B Zahnbürste, elektrisch" becomes "Oral-B elektrische Zahnbürste".
+# A title somebody changes by hand gets the tag manual-title, and the trigger leaves it from then on. Only the
+# macro replaces it and removes the tag. Removing the tag by hand switches the trigger on again.
 
 module ManuelTreeSelectLabel
   TREE_TYPES = %w[tree_select multi_tree_select].freeze
@@ -49,16 +53,59 @@ module ManuelTreeSelectLabel
     extend ActiveSupport::Concern
 
     PLACEHOLDER = 'Betreff wird gesetzt'.freeze
+    MANUAL_TAG = 'manual-title'.freeze
 
     included do
       before_save :manuel_strip_title, if: -> { title.present? && will_save_change_to_title? }
+      after_save :manuel_tag_manual_title, if: -> { !@manuel_manual_title.nil? }
     end
 
     private
 
     def manuel_strip_title
       self.title = title.strip
-      self.title = title_in_database if title == PLACEHOLDER && device_type.blank? && title_in_database.present?
+      if title == PLACEHOLDER
+        self.title = title_in_database if device_type.blank? && title_in_database.present?
+        return
+      end
+      return if new_record? || !has_attribute?(:device_type)
+
+      if !manuel_generated_title?
+        @manuel_manual_title = true
+      elsif title_in_database == PLACEHOLDER
+        # the macro, the trigger has already removed its tag
+        @manuel_manual_title = false
+      elsif tag_list.include?(MANUAL_TAG)
+        self.title = title_in_database
+        return
+      end
+      manuel_short_title
+    end
+
+    # Whether the title is the one of the trigger in zammad/title.rb, with the name or the short name
+    def manuel_generated_title?
+      return false if device_type.blank?
+
+      name = ManuelTreeSelectLabel.name(ObjectManager::Attribute.get(object: 'Ticket', name: 'device_type'), device_type)
+      short = defined?(ManuelCatalogDefaults) ? ManuelCatalogDefaults.title(device_type) : ''
+      [name, short].compact_blank.any? { |part| title == "#{brand} #{part}".strip }
+    end
+
+    def manuel_tag_manual_title
+      manual, @manuel_manual_title = @manuel_manual_title, nil
+      manual ? tag_add(MANUAL_TAG, updated_by_id) : tag_remove(MANUAL_TAG, updated_by_id)
+    end
+
+    def manuel_short_title
+      return if device_type.blank? || !defined?(ManuelCatalogDefaults)
+
+      short = ManuelCatalogDefaults.title(device_type)
+      return if short.blank?
+
+      name = ManuelTreeSelectLabel.name(ObjectManager::Attribute.get(object: 'Ticket', name: 'device_type'), device_type)
+      return if name.blank? || (title != name && !title.end_with?(" #{name}"))
+
+      self.title = "#{title.delete_suffix(name)}#{short}".strip
     end
   end
 

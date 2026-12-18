@@ -8,7 +8,8 @@
 # request counts as Repairs. Other requests keep the title of the guest.
 #
 # The macro sets the tag retitle, so the title can be rebuilt by hand, in every group and state. Without a device
-# type the old title stays, see zammad/tree_select_label.rb. The title itself comes from the trigger on
+# type the old title stays, see zammad/tree_select_label.rb. A title changed by hand gets the tag manual-title
+# there and stays until somebody uses the macro or removes the tag. The title itself comes from the trigger on
 # the server, the classic interface would fill a macro title in the browser, where the names are missing.
 
 group_id = ->(name) { [Group.find_by!(name: name).id.to_s] }
