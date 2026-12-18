@@ -1,7 +1,5 @@
-# Names instead of keys for tree fields whose values are keys. Copied from zammad/tree_select_label.rb in
-# https://github.com/makerspace-gt/MANUEL, see docs/adr/0067-betreff-aus-marke-und-art-schreiben.adoc there.
-#
-# Mounted into config/initializers of zammad-railsserver and zammad-scheduler.
+# Names instead of keys for tree fields whose values are keys, see
+# docs/adr/0067-betreff-aus-marke-und-art-schreiben.adoc. Mounted as initializer by zammad/compose.yml.
 #
 # Zammad expects the value of a tree option to be its path of names. The device type stores keys after
 # ADR 13, so Zammad showed "21.18.593" instead of "Aktenvernichter" in two places:
@@ -9,7 +7,8 @@
 # - the context of AI agents (app/services/service/ai/agent/run/context/entity/object_attributes/options.rb)
 # Both get the name of the option in the language of Zammad. In trees whose values are paths of names, like
 # "gelungen::hat noch Garantie", they get the last part only. Titles lose surrounding spaces, so the title
-# of the trigger without brand gives "Beamer".
+# of the trigger without brand gives "Beamer". The placeholder of the macro in zammad/title.rb does not replace
+# the title of a ticket without device type, because the trigger would leave it there.
 
 module ManuelTreeSelectLabel
   TREE_TYPES = %w[tree_select multi_tree_select].freeze
@@ -49,6 +48,8 @@ module ManuelTreeSelectLabel
   module TitleStrip
     extend ActiveSupport::Concern
 
+    PLACEHOLDER = 'Betreff wird gesetzt'.freeze
+
     included do
       before_save :manuel_strip_title, if: -> { title.present? && will_save_change_to_title? }
     end
@@ -57,6 +58,7 @@ module ManuelTreeSelectLabel
 
     def manuel_strip_title
       self.title = title.strip
+      self.title = title_in_database if title == PLACEHOLDER && device_type.blank? && title_in_database.present?
     end
   end
 
