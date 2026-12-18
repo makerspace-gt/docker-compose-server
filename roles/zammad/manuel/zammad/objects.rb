@@ -78,27 +78,27 @@ else
 end
 
 # Generic for items without a brand, as the Open Repair Data Standard calls them, see docs/adr/0052
-field('brand', tr('Brand', 'Marke'), 'input', { type: 'text', maxlength: 120, default: '' }, 1170)
-field('device_model', tr('Model or type', 'Bezeichnung'), 'input', { type: 'text', maxlength: 120, default: '' }, 1180)
+field('brand', tr('Brand', 'Marke'), 'input', { type: 'text', maxlength: 120, default: '' }, 1110)
+field('device_model', tr('Model or type', 'Bezeichnung'), 'input', { type: 'text', maxlength: 120, default: '' }, 1120)
 field('year_of_manufacture', tr('Year of manufacture', 'Baujahr'), 'integer',
-      { min: 1900, max: 2100, default: nil }, 1190)
+      { min: 1900, max: 2100, default: nil }, 1210)
 # The uncertainty goes into product_age_qualifier, for example at_least for "at least 12 years"
-field('product_age', tr('Age in years', 'Alter in Jahren'), 'integer', { min: 0, max: 200, default: nil }, 1192)
+field('product_age', tr('Age in years', 'Alter in Jahren'), 'integer', { min: 0, max: 200, default: nil }, 1212)
 field('product_age_qualifier', tr('Age given as', 'Angabe zum Alter'), 'select',
       choice({ 'exact' => %w[Exact genau], 'about' => %w[About etwa], 'at_least' => ['At least', 'mindestens'] }),
-      1194)
+      1214)
 field('power_supply', tr('Power source', 'Stromversorgung'), 'select',
       choice({ 'adapter'      => ['Power adapter', 'mit Netzteil'],
                'mains'        => ['230 V', '230 V'],
                'battery'      => ['Disposable battery', 'Batterie'],
                'rechargeable' => ['Rechargeable battery', 'Akku'],
-               'none'         => ['No cable (mechanical)', 'ohne Kabel (Mechanik)'] }), 1200)
+               'none'         => ['No cable (mechanical)', 'ohne Kabel (Mechanik)'] }), 1140)
 # The defect reported or suspected before the event, the defect found during the repair and the solution
-field('problem_reported', tr('Problem as reported', 'Defekt laut Anmeldung'), 'textarea', text, 1110)
-field('problem_found', tr('Problem found', 'Festgestellter Defekt'), 'textarea', text, 1140)
-field('solution', tr('Solution', 'Lösung'), 'textarea', text, 1150)
+field('problem_reported', tr('Problem as reported', 'Defekt laut Anmeldung'), 'textarea', text, 1130)
+field('problem_found', tr('Problem found', 'Festgestellter Defekt'), 'textarea', text, 1200)
+field('solution', tr('Solution', 'Lösung'), 'textarea', text, 1205)
 field('repair_result', tr('Result', 'Ergebnis'), 'tree_select',
-      { options: result_tree, default: '', nulloption: true, multiple: false, translate: true, maxlength: 255 }, 1160)
+      { options: result_tree, default: '', nulloption: true, multiple: false, translate: true, maxlength: 255 }, 1180)
 # Who repaired is the owner of the ticket, the agent Gast from groups.rb when the guest repaired alone.
 # The appointment is the pending time with date and time, kept by keep_pending_time.rb. Neither needs
 # a field, see docs/adr/0032-kennzahlen-der-erprobung-erheben.adoc and
@@ -111,15 +111,18 @@ field('hazards', tr('Hazards', 'Gefahren'), 'multiselect',
                'battery'             => ['Large battery', 'Großer Akku'],
                'gas'                 => %w[Gas Gas],
                'hazardous_substance' => ['Hazardous substance', 'Gefahrstoff'],
-               'life_critical'       => ['Life-critical if faulty', 'Lebensgefahr bei Fehlfunktion'] }, multiple: true), 1120)
+               'life_critical'       => ['Life-critical if faulty', 'Lebensgefahr bei Fehlfunktion'] }, multiple: true), 1160)
 # Empty means not decided yet, recommended means a check is due, see case-study chapter 7
 field('safety_test', tr('Safety test VDE 0701/0702', 'VDE 0701/0702 geprüft'), 'select',
-      choice({ 'recommended' => %w[Recommended empfohlen], 'yes' => %w[Yes Ja], 'no' => %w[No Nein] }), 1130)
+      choice({ 'recommended' => %w[Recommended empfohlen], 'yes' => %w[Yes Ja], 'no' => %w[No Nein] }), 1150)
 # Only filled in the statistics ticket of each date, see PLAN.md, phase 0
-field('donations', tr('Donations in euros', 'Spenden in Euro'), 'integer', { min: 0, max: 100_000, default: nil }, 1210)
-field('needs', tr('Needs of the repair group', 'Bedarf der Initiative'), 'textarea', text(maxlength: 2000), 1220)
-# The group of Zammad itself goes to the end of the sidebar, the fields of the repair come first
-ObjectManager::Attribute.get(object: 'Ticket', name: 'group_id')&.update!(position: 1230, updated_by_id: 1)
+field('donations', tr('Donations in euros', 'Spenden in Euro'), 'integer', { min: 0, max: 100_000, default: nil }, 1220)
+field('needs', tr('Needs of the repair group', 'Bedarf der Initiative'), 'textarea', text(maxlength: 2000), 1225)
+# Fields of Zammad itself between the fields of the repair, so the sidebar follows the counter of the Repair Café
+{ 'owner_id' => 1170, 'state_id' => 1190, 'pending_time' => 1195, 'group_id' => 1240 }.each do |name, position|
+  attribute = ObjectManager::Attribute.get(object: 'Ticket', name: name)
+  attribute.update!(position: position, updated_by_id: 1) if attribute && attribute.position != position
+end
 
 # Guest fields, see docs/adr/0058-felder-des-bestehenden-zammad-uebernehmen.adoc. Agents set them, the AI
 # agents never do. zammad/migrate_guest_fields.rb takes over the values of the older German fields.
