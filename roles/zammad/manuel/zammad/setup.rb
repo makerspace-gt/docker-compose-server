@@ -58,6 +58,17 @@ UserInfo.current_user_id = 1
   ObjectManager::Attribute.migration_execute if part == 'objects' && ObjectManager::Attribute.migrations.any?
 end
 
+# Macros of MANUEL are offered only in the groups of the Repair Café, also those set up by other scripts like
+# the transcription in docker-compose-server. Runs with every part, so a macro of an earlier run follows.
+REPAIR_MACROS = ['Transcribe recordings', 'Take over contact data', 'Recognise device and defect',
+                 'Title from brand and device', 'Add checklist', 'Solution approach by MANUEL'].freeze
+repair_groups = Group.where(name: ['Repairs', 'Repairs::Requests', 'Repairs::Events']).order(:id).to_a
+if repair_groups.any?
+  macros = Macro.where(name: REPAIR_MACROS).order(:name).to_a
+  macros.each { |macro| macro.update!(groups: repair_groups, updated_by_id: 1) if macro.group_ids.sort != repair_groups.map(&:id) }
+  puts "Makros nur in #{repair_groups.map(&:name).join(', ')}: #{macros.map(&:name).join(', ')}"
+end
+
 ticket = ObjectLookup.by_name('Ticket')
 puts "Felder: #{ObjectManager::Attribute.where(object_lookup_id: ticket, position: 1100..1299).order(:position).pluck(:name).join(', ')}"
 

@@ -135,7 +135,7 @@
     apply:
       tags: [zammad-contact-data]
   vars:
-    zammad_parts: inbound,translations
+    zammad_parts: inbound,templates,translations
   tags: [zammad-contact-data, never]
 
 - name: set up recognition of device and defect
