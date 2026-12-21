@@ -29,8 +29,8 @@ def agent_save(record, active)
   record
 end
 
-ALL_PARTS = %w[system groups objects core_workflows macros knowledge_base overviews scheduler inbound press workflows title
-               ai agents checklists text_modules templates translations].freeze
+ALL_PARTS = %w[system groups objects core_workflows macros knowledge_base overviews scheduler inbound press workflows n8n
+               title ai agents checklists text_modules templates translations].freeze
 
 # MANUEL_PARTS=objects,core_workflows,translations runs only these, for an existing Zammad that takes over
 # one step after the other, see zammad/README.md. The order is always the one above.

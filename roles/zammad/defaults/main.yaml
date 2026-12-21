@@ -2,3 +2,5 @@
 # defaults file for zammad
 
 SERVICES_ZAMMAD_LABELS_TRAEFIK_HOST: "zammad.{{ ansible_host }}"
+# Address of n8n for --tags zammad-n8n, empty sets up nothing, see manuel/zammad/n8n.rb
+ZAMMAD_N8N_URL: ""

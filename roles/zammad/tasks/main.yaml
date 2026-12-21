@@ -147,6 +147,15 @@
     zammad_parts: ai,title,checklists,translations
   tags: [zammad-recognition, never]
 
+- name: set up the agent and macros for n8n
+  ansible.builtin.include_tasks:
+    file: parts.yaml
+    apply:
+      tags: [zammad-n8n]
+  vars:
+    zammad_parts: n8n,translations
+  tags: [zammad-n8n, never]
+
 - name: back up zammad
   ansible.builtin.include_tasks:
     file: backup.yaml

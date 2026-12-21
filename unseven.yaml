@@ -12,6 +12,7 @@
     - role: roles/zammad
       vars:
         SERVICES_ZAMMAD_LABELS_TRAEFIK_HOST: helpdesk.makerspace-gt.de
+        ZAMMAD_N8N_URL: https://n8n.makerspace-gt.de
 
     - role: roles/n8n
       vars:

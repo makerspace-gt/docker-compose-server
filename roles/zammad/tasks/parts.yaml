@@ -2,6 +2,7 @@
 # Runs the parts of manuel/zammad/setup.rb named in zammad_parts, see the calls in main.yaml:
 #   --tags zammad-contact-data   macro and trigger that take over contact data
 #   --tags zammad-recognition    AI agents for device type and defect with their macro and trigger
+#   --tags zammad-n8n            agent n8n and the macro to follow up an event, needs ZAMMAD_N8N_URL
 # Only shows what would be added, add -e zammad_migrate=apply to add it. Roll out the role first, the
 # initializers do part of the work
 
@@ -26,6 +27,7 @@
     env:
       MANUEL_PARTS: "{{ zammad_parts }}"
       MANUEL_MIGRATE: "{{ zammad_migrate | default('') }}"
+      MANUEL_N8N_URL: "{{ ZAMMAD_N8N_URL }}"
   register: setup_parts
 
 - name: show parts of manuel
