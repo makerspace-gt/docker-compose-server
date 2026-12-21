@@ -16,7 +16,10 @@ end
 
 n8n_groups = %w[Repairs Repairs::Requests Repairs::Events]
 user = User.find_or_initialize_by(login: 'n8n')
-user.assign_attributes(firstname: 'n8n', lastname: '', active: true, roles: Role.where(name: 'Agent'),
+# Repair Coordinator from zammad/groups.rb sees Repairs, Requests and Events. It is added to the roles a user already
+# has, a missing role stops here instead of creating a customer.
+user.assign_attributes(firstname: 'n8n', lastname: '', active: true,
+                       roles: user.roles.to_a | [Role.find_by!(name: 'Repair Coordinator')],
                        created_by_id: user.created_by_id || 1, updated_by_id: 1)
 user.group_names_access_map = n8n_groups.index_with('full')
 user.save!
@@ -30,4 +33,5 @@ macro.assign_attributes(perform: { 'ticket.tags' => { 'operator' => 'add', 'valu
 agent_save(macro, true)
 macro.update!(groups: [events], updated_by_id: 1) if macro.group_ids != [events.id]
 
-puts "n8n: Benutzer #{user.login} in #{n8n_groups.join(', ')}, Makro #{macro.name} in #{events.name}, aktiv #{macro.active}"
+puts "n8n: Benutzer #{user.login} mit #{user.roles.pluck(:name).join(', ')} in #{n8n_groups.join(', ')}, " \
+     "Agent #{user.permissions?('ticket.agent')}, Makro #{macro.name} in #{events.name}, aktiv #{macro.active}"
