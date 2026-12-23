@@ -31,6 +31,7 @@ module ManuelContact
   REQUEST_TAG = 'contact-data'.freeze
   CHECK_TAG = 'contact-check'.freeze
   COUNTRY = 'DE'.freeze
+  CHECKLIST_NAMES = ['MANUEL Kontaktdaten', 'MANUEL contact data'].freeze
 
   module_function
 
@@ -63,7 +64,11 @@ module ManuelContact
     tagged = Tag.where(tag_item_id: item.id, tag_object_id: Tag::Object.lookup(name: 'Ticket').id).pluck(:o_id)
     Ticket.where(id: tagged).find_each do |ticket|
       silently { ticket.tag_remove(REQUEST_TAG, 1) }
-      silently { add_note(ticket, take_over(ticket)) }
+      silently do
+        note, check = take_over(ticket)
+        add_note(ticket, note)
+        add_checklist(ticket) if check
+      end
     rescue => e
       Rails.logger.error "ManuelContact: ticket #{ticket.id} #{e.class}"
       silently { add_note(ticket, 'Die Kontaktdaten konnten nicht übernommen werden. Bitte von Hand eintragen.') }
@@ -82,7 +87,16 @@ module ManuelContact
                             type: Ticket::Article::Type.find_by!(name: 'note'))
   end
 
-  # Changes guest and ticket, returns the text of the note
+  # The template of zammad/texts/checklist.<lang>.txt, so a person checks what MANUEL took over, see
+  # docs/adr/0082-checklisten-je-aktion-der-ki.adoc
+  def add_checklist(ticket)
+    return if !Setting.get('checklist')
+
+    template = ChecklistTemplate.find_by(name: CHECKLIST_NAMES, active: true)
+    Checklist.add_from_template!(ticket, template) if template
+  end
+
+  # Changes guest and ticket, returns the text of the note and whether something was taken over or needs a check
   def take_over(ticket)
     article = ticket.articles.order(:id).first
     body = text({ body: article&.body, content_type: article&.content_type })
@@ -91,13 +105,13 @@ module ManuelContact
              elsif article&.subject.to_s.match?(FORM_SUBJECT) && body.match?(FORM_EMAIL)
                form(ticket, article, body)
              end
-    return 'In der ersten Nachricht stehen keine Kontaktdaten, die MANUEL erkennt.' if result.nil?
+    return ['In der ersten Nachricht stehen keine Kontaktdaten, die MANUEL erkennt.', false] if result.nil?
 
     done, differs = result
     ticket.tag_add(CHECK_TAG, 1) if differs.any?
     sentences = done.any? ? ["Kontaktdaten übernommen. #{done.join(' ')}"] : ['Es gab nichts Neues zu übernehmen.']
     sentences << "Bitte prüfen. #{differs.join(' ')}" if differs.any?
-    sentences.join("\n\n")
+    [sentences.join("\n\n"), done.any? || differs.any?]
   end
 
   def sipgate(ticket, article, body)

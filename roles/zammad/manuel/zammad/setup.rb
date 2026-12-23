@@ -29,8 +29,30 @@ def agent_save(record, active)
   record
 end
 
+# Checklist templates from zammad/texts/checklist.<lang>.txt in the default language of Zammad, which does not
+# translate checklists. A line "[key] Name" starts a template, the lines below are its items.
+def checklist_sections
+  language = Setting.get('locale_default').to_s.start_with?('de') ? 'de' : 'en'
+  File.readlines(File.join(__dir__, 'texts', "checklist.#{language}.txt"), chomp: true).compact_blank
+      .each_with_object({}) do |line, sections|
+    if (match = line.match(%r{\A\[(\w+)\]\s*(.+)\z}))
+      sections[match[1]] = { name: match[2].strip, items: [] }
+    else
+      sections.values.last[:items] << line.strip
+    end
+  end
+end
+
+# Mapping for an AI agent that adds the checklist template of its key once it has written its result, empty
+# while the template is missing, see docs/adr/0082-checklisten-je-aktion-der-ki.adoc
+def checklist_mapping(key)
+  template = ChecklistTemplate.find_by(name: checklist_sections.dig(key, :name), active: true)
+  template ? { 'checklist.add_from_template' => { 'checklist_template_id' => template.id.to_s } } : {}
+end
+
+# checklists before title, ai and agents, which add its templates
 ALL_PARTS = %w[system groups objects core_workflows macros knowledge_base overviews scheduler inbound press workflows n8n
-               title ai agents checklists text_modules templates translations].freeze
+               checklists title ai agents text_modules templates translations].freeze
 
 # MANUEL_PARTS=objects,core_workflows,translations runs only these, for an existing Zammad that takes over
 # one step after the other, see zammad/README.md. The order is always the one above.
@@ -61,7 +83,8 @@ end
 # Macros of MANUEL are offered only in the groups of the Repair Café, also those set up by other scripts like
 # the transcription in docker-compose-server. Runs with every part, so a macro of an earlier run follows.
 REPAIR_MACROS = ['Transcribe recordings', 'Take over contact data', 'Recognise device and defect',
-                 'Title from brand and device', 'Add checklist', 'Solution approach by MANUEL'].freeze
+                 'Title from brand and device', 'Add intake checklist', 'Add repair checklist',
+                 'Solution approach by MANUEL'].freeze
 repair_groups = Group.where(name: ['Repairs', 'Repairs::Requests', 'Repairs::Events']).order(:id).to_a
 if repair_groups.any?
   macros = Macro.where(name: REPAIR_MACROS).order(:name).to_a

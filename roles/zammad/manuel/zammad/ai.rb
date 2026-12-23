@@ -66,8 +66,9 @@ if File.exist?(classes_path) && File.exist?(catalog_path) && ObjectManager::Attr
     agent_type:           'TicketCategorizer',
     type_enrichment_data: { 'category' => 'device_type', 'multiple' => false },
     definition:           { 'instruction_context' => { 'object_attributes' => { 'placeholder.category' => descriptions } } },
-    action_definition:    {},
-    note:                 'Device type of new tickets from the A and B entries of the catalog, ADR 40',
+    # Zammad merges the mapping of the type below, which writes the device type, see execution_action_definition
+    action_definition:    checklist_mapping('device_type').then { |mapping| mapping.any? ? { 'mapping' => mapping } : {} },
+    note:                 'Device type of new tickets from the A and B entries of the catalog, ADR 40, checklist ADR 82',
   )
   agent_save(agent, true)
 
@@ -89,10 +90,11 @@ if ObjectManager::Attribute.get(object: 'Ticket', name: 'problem_reported')
       'result_structure' => { 'problem_reported' => 'string' },
     },
     action_definition: {
-      'mapping'           => { 'ticket.problem_reported' => { 'value' => '#{ai_agent_result.problem_reported}' } }, # rubocop:disable Lint/InterpolationCheck
+      'mapping'           => { 'ticket.problem_reported' => { 'value' => '#{ai_agent_result.problem_reported}' } } # rubocop:disable Lint/InterpolationCheck
+                               .merge(checklist_mapping('problem')),
       'skip_blank_values' => true,
     },
-    note:              'Defect as the guest describes it, ADR 75',
+    note:              'Defect as the guest describes it, ADR 75, checklist ADR 82',
   )
   agent_save(agent, true)
   recognise << agent
@@ -116,10 +118,11 @@ if DETAILS.all? { |name| ObjectManager::Attribute.get(object: 'Ticket', name: na
       'result_structure'    => DETAILS.index_with { 'string' },
     },
     action_definition: {
-      'mapping'           => DETAILS.to_h { |name| ["ticket.#{name}", { 'value' => "\#{ai_agent_result.#{name}}" }] },
+      'mapping'           => DETAILS.to_h { |name| ["ticket.#{name}", { 'value' => "\#{ai_agent_result.#{name}}" }] }
+                                    .merge(checklist_mapping('details')),
       'skip_blank_values' => true,
     },
-    note:              'Brand, model, age and power source named by the guest, ADR 75',
+    note:              'Brand, model, age and power source named by the guest, ADR 75, checklist ADR 82',
   )
   agent_save(agent, true)
   recognise << agent

@@ -1,19 +1,34 @@
+[intake] Intake
 Name checked
 Consent to the house rules asked
 Interest in the newsletter asked
 Contact details checked
 Asked for a supporting membership
+
+[repair] Repair
+Field Hazards checked
+Field Safety test VDE 0701/0702 checked
+Repairer assigned
+Result entered
+Closed or scheduled
+
+[contact] MANUEL contact data
+Contact data taken over by MANUEL checked
+
+[device_type] MANUEL device type
 Field Device type checked
+
+[problem] MANUEL problem
+Field Problem as reported checked
+
+[details] MANUEL device details
 Field Brand checked
 Field Model or type checked
 Field Year of manufacture checked
 Field Age in years checked
 Field Age given as checked
 Field Power source checked
-Field Problem as reported checked
-Field Hazards checked
-Field Safety test VDE 0701/0702 checked
-Repairer assigned
-Suggestions of MANUEL checked and marked as helpful or not helpful
-Result entered
-Closed or scheduled
+
+[solution] MANUEL solution approach
+Solution approach of MANUEL read
+Solution approach marked as helpful or not helpful

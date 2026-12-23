@@ -1,19 +1,34 @@
+[intake] Aufnahme
 Name kontrolliert
 Einverständnis zur Hausordnung abgefragt
 Interesse am Newsletter abgefragt
 Kontaktdaten kontrolliert
 Um Fördermitgliedschaft gebeten
+
+[repair] Reparatur
+Feld Gefahren geprüft
+Feld VDE 0701/0702 geprüft
+Reparateur*in zugewiesen
+Ergebnis eingetragen
+Geschlossen oder terminiert
+
+[contact] MANUEL Kontaktdaten
+Von MANUEL übernommene Kontaktdaten geprüft
+
+[device_type] MANUEL Art des Geräts
 Feld Art des Geräts geprüft
+
+[problem] MANUEL Defekt
+Feld Defekt laut Anmeldung geprüft
+
+[details] MANUEL Angaben zum Gerät
 Feld Marke geprüft
 Feld Bezeichnung geprüft
 Feld Baujahr geprüft
 Feld Alter in Jahren geprüft
 Feld Angabe zum Alter geprüft
 Feld Stromversorgung geprüft
-Feld Defekt laut Anmeldung geprüft
-Feld Gefahren geprüft
-Feld VDE 0701/0702 geprüft
-Reparateur*in zugewiesen
-Vorschläge von MANUEL geprüft und als hilfreich oder nicht hilfreich markiert
-Ergebnis eingetragen
-Geschlossen oder terminiert
+
+[solution] MANUEL Lösungsansatz
+Lösungsansatz von MANUEL gelesen
+Lösungsansatz als hilfreich oder nicht hilfreich markiert
