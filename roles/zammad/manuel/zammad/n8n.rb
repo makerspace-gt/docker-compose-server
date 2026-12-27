@@ -4,9 +4,9 @@
 # The agent n8n calls the API of Zammad with its own token and sees only the groups of the Repair Café.
 # n8n/provision.sh creates the token and hands it to n8n on the server, so it is never shown.
 #
-# The macro in Repairs::Events only sets the tag follow-up, like the macros for recordings and contact data.
-# The classic interface adds the tag in a request of its own, after which no trigger runs, so n8n looks for
-# the tag every minute and removes it first.
+# The macros in Repairs::Events only set the tags follow-up and evaluate, like the macros for recordings and
+# contact data. The classic interface adds the tag in a request of its own, after which no trigger runs, so n8n
+# looks for the tag every minute and removes it first.
 
 n8n_url = ENV['MANUEL_N8N_URL'].to_s.chomp('/')
 if n8n_url.blank?
@@ -33,5 +33,16 @@ macro.assign_attributes(perform: { 'ticket.tags' => { 'operator' => 'add', 'valu
 agent_save(macro, true)
 macro.update!(groups: [events], updated_by_id: 1) if macro.group_ids != [events.id]
 
+# The same way for the evaluation of the AI fields with a frozen set of devices, see
+# docs/adr/0086-satz-tickets-je-auswertung-einfrieren.adoc and n8n/workflows/evaluation.json
+Tag::Item.lookup_by_name_and_create('evaluate')
+evaluation = Macro.find_or_initialize_by(name: tr('Evaluate AI fields', 'KI-Felder auswerten'))
+evaluation.assign_attributes(perform: { 'ticket.tags' => { 'operator' => 'add', 'value' => 'evaluate' } },
+                             ux_flow_next_up: 'none',
+                             note: "n8n at #{n8n_url} counts the AI fields of the last devices, ADR 86")
+agent_save(evaluation, true)
+evaluation.update!(groups: [events], updated_by_id: 1) if evaluation.group_ids != [events.id]
+
 puts "n8n: Benutzer #{user.login} mit #{user.roles.pluck(:name).join(', ')} in #{n8n_groups.join(', ')}, " \
-     "Agent #{user.permissions?('ticket.agent')}, Makro #{macro.name} in #{events.name}, aktiv #{macro.active}"
+     "Agent #{user.permissions?('ticket.agent')}, Makros #{macro.name} und #{evaluation.name} in #{events.name}, " \
+     "aktiv #{macro.active} und #{evaluation.active}"

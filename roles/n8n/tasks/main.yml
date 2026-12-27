@@ -2,5 +2,23 @@
 - ansible.builtin.set_fact:
     compose_name: "{{ role_path | basename }}"
 
+# Files of the workflow "KI-Felder auswerten" of MANUEL, with names and free text from tickets, so only the user
+# node of the container (1000) reads them, see docs/adr/0086-satz-tickets-je-auswertung-einfrieren.adoc of MANUEL
+- name: create directory for evaluations
+  ansible.builtin.file:
+    path: /opt/containers/n8n/evaluations
+    state: directory
+    owner: '1000'
+    group: '1000'
+    mode: '0700'
+
+- name: copy catalog of MANUEL for evaluations
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../zammad/manuel/katalog/kategorien.tsv"
+    dest: /opt/containers/n8n/evaluations/kategorien.tsv
+    owner: '1000'
+    group: '1000'
+    mode: '0600'
+
 - ansible.builtin.include_role:
     name: compose_deploy

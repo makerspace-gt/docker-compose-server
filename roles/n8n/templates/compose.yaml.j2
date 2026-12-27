@@ -20,8 +20,12 @@ services:
       EXECUTIONS_DATA_MAX_AGE: "336"
       # below the memory limit, so node frees memory before the container is killed
       NODE_OPTIONS: --max-old-space-size=768
+      # The nodes for files read and write only below this folder
+      N8N_RESTRICT_FILE_ACCESS_TO: /home/node/.n8n-files
     volumes:
       - n8n-data:/home/node/.n8n
+      # Sets, tables and counts of the workflow "KI-Felder auswerten" of MANUEL, see roles/n8n/tasks/main.yml
+      - /opt/containers/n8n/evaluations:/home/node/.n8n-files/evaluations
     labels:
       traefik.docker.network: proxy
       traefik.enable: "true"
@@ -77,6 +81,8 @@ services:
       - /opt/containers/resticker/.env
     volumes:
       - n8n-data:/data/
+      # The frozen sets must not get lost, a later run measures the same tickets
+      - /opt/containers/n8n/evaluations:/data/evaluations:ro
       - /opt/containers/resticker/rclone.conf:/run/secrets/rclone.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "restic cat config > /dev/null 2>&1"]
