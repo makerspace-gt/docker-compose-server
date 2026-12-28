@@ -9,8 +9,9 @@
 #
 # Agents whose name starts with "MANUEL: Review " may overwrite and empty fields, see
 # docs/adr/0089-felder-mit-einem-zweiten-agenten-berichtigen.adoc. They run also when all fields are filled. An empty
-# answer keeps the value, "-" empties the field, the same value as before is dropped. The checklist and other
-# actions come along only when a field changes.
+# answer keeps the value, "-" empties the field, the same value as before is dropped. Other actions come along
+# only when a field changes. Instead of the template they get one checklist item per changed field, built from the
+# pattern in the template with old and new value.
 #
 # Agents that write notes and agents of others are not affected.
 
@@ -37,7 +38,13 @@ module ManuelAgentGuard
     changes = template.perform
     if manuel_review?
       manuel_review_changes!(changes)
-      super if changes.keys.any? { |key| key.match?(FIELD) }
+      fields = changes.keys.filter_map { |key| key[FIELD, 1] }
+      return if fields.empty?
+
+      template_id = changes.delete('checklist.add_from_template')&.dig('checklist_template_id')
+      before = fields.index_with { |field| ticket[field] }
+      super
+      manuel_review_items(template_id, before) if template_id
     else
       changes.delete_if { |key, change| manuel_filled?(key) || manuel_invalid?(key, change) }
       super if changes.any?
@@ -89,6 +96,67 @@ module ManuelAgentGuard
     else
       false
     end
+  end
+
+  # One item per changed field from the pattern in the template, locked like Checklist.add_from_template!
+  def manuel_review_items(template_id, before)
+    template = ChecklistTemplate.find_by(id: template_id, active: true)
+    pattern = template&.sorted_items&.first&.text
+    return if pattern.blank?
+
+    ticket.reload
+    texts = before.filter_map do |field, old|
+      next if old.to_s == ticket[field].to_s
+
+      values = { 'field' => manuel_label(field), 'before' => manuel_shown(field, old),
+                 'after' => manuel_shown(field, ticket[field]) }
+      pattern.gsub(%r{%\{(\w+)\}}) { values[Regexp.last_match(1)] }
+    end
+    return if texts.empty?
+
+    ActiveRecord::Base.transaction(requires_new: true) do
+      checklist_id = Ticket.where(id: ticket.id).lock('FOR NO KEY UPDATE').pick(:checklist_id)
+      checklist = if checklist_id
+                    Checklist.lock('FOR NO KEY UPDATE').find(checklist_id)
+                  else
+                    Checklist.create!(name: template.name, ticket: ticket)
+                  end
+      ids = texts.map { |text| checklist.items.create!(text: text, initial_clone: true).id.to_s }
+      checklist.update!(sorted_item_ids: Array(checklist.sorted_item_ids).map(&:to_s) + ids)
+    end
+  end
+
+  def manuel_locale
+    Setting.get('locale_default').presence || 'en-us'
+  end
+
+  def manuel_label(field)
+    display = ObjectManager::Attribute.get(object: 'Ticket', name: field)&.display || field
+    Translation.translate(manuel_locale, display)
+  end
+
+  def manuel_shown(field, value)
+    return manuel_locale.start_with?('de') ? 'leer' : 'empty' if value.blank?
+
+    attribute = ObjectManager::Attribute.get(object: 'Ticket', name: field)
+    options = attribute&.data_option.to_h.with_indifferent_access
+    shown = case attribute&.data_type
+            when 'tree_select' then manuel_tree_name(Array(options[:options]), value.to_s) || value
+            when 'select' then options[:options].is_a?(Hash) ? Translation.translate(manuel_locale, options[:options][value.to_s] || value) : value
+            else value
+            end
+    "„#{shown.to_s.squish.truncate(80)}“"
+  end
+
+  def manuel_tree_name(nodes, value)
+    nodes.each do |node|
+      node = node.to_h.stringify_keys
+      return node['name'] if node['value'].to_s == value
+
+      found = manuel_tree_name(Array(node['children']), value)
+      return found if found
+    end
+    nil
   end
 
   def manuel_tree_values(nodes)

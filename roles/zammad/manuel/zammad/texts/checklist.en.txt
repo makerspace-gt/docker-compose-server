@@ -33,10 +33,10 @@ Field Power source checked
 Field Problem checked
 
 [review] MANUEL fields reviewed
-Fields changed or emptied by MANUEL checked, see history
+Field %{field} changed by MANUEL from %{before} to %{after} checked
 
 [review_problem] MANUEL problem reviewed
-Problem rewritten by MANUEL checked, see history
+Field %{field} changed by MANUEL from %{before} to %{after} checked
 
 [solution] MANUEL solution approach
 Solution approach of MANUEL read

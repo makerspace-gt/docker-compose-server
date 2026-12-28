@@ -33,10 +33,10 @@ Feld Stromversorgung geprüft
 Feld Befund geprüft
 
 [review] MANUEL Felder geprüft
-Von MANUEL geänderte oder geleerte Felder geprüft, siehe Historie
+Feld %{field} von MANUEL von %{before} auf %{after} geändert geprüft
 
 [review_problem] MANUEL Befund geprüft
-Von MANUEL neu geschriebenen Befund geprüft, siehe Historie
+Feld %{field} von MANUEL von %{before} auf %{after} geändert geprüft
 
 [solution] MANUEL Lösungsansatz
 Lösungsansatz von MANUEL gelesen
