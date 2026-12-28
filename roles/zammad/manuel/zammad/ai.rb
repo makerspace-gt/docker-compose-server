@@ -140,6 +140,11 @@ end
 
 # Problem found: what was found and done, from request and notes, see
 # docs/adr/0088-defekt-und-loesung-im-feld-befund-zusammenfassen.adoc. Only into an empty field.
+# Both agents for the problem found also read the older fields, the solution above all, as long as they exist
+OLD_PROBLEM_FIELDS = %w[problem_reported problem_found solution].select do |name|
+  ObjectManager::Attribute.get(object: 'Ticket', name: name)
+end.freeze
+
 if ObjectManager::Attribute.get(object: 'Ticket', name: 'problem')
   prompt = ->(part) { File.read(File.join(__dir__, 'prompts', "problem.#{part}.md"), encoding: 'utf-8').strip }
   agent = AI::Agent.find_or_initialize_by(name: FINDING_AGENT)
@@ -148,7 +153,7 @@ if ObjectManager::Attribute.get(object: 'Ticket', name: 'problem')
     definition:        {
       'role_description' => prompt.('role'),
       'instruction'      => prompt.('instruction'),
-      'entity_context'   => { 'object_attributes' => ['title'], 'articles' => 'all' },
+      'entity_context'   => { 'object_attributes' => ['title'] + OLD_PROBLEM_FIELDS, 'articles' => 'all' },
       'result_structure' => { 'problem' => 'string' },
     },
     action_definition: {
@@ -207,7 +212,7 @@ if ObjectManager::Attribute.get(object: 'Ticket', name: 'problem')
     definition:        {
       'role_description' => role,
       'instruction'      => instruction,
-      'entity_context'   => { 'object_attributes' => %w[title problem], 'articles' => 'all' },
+      'entity_context'   => { 'object_attributes' => %w[title problem] + OLD_PROBLEM_FIELDS, 'articles' => 'all' },
       'result_structure' => { 'problem' => 'string' },
     },
     action_definition: {
