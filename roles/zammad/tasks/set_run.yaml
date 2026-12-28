@@ -1,0 +1,33 @@
+---
+# Lets n8n start the steps of a run on the devices of a Repair Café over SSH, see ADR 91 in the MANUEL repo,
+# docs/adr/0091-laeufe-am-satz-aus-n8n-per-ssh-starten.adoc. The key of n8n may only run manuel-set-run.
+# The private key goes into a credential in n8n by hand:
+#   ssh root@HOST cat /root/.ssh/n8n_set_run
+
+- name: copy set_run.rb of manuel
+  ansible.builtin.copy:
+    src: "{{ role_path }}/manuel/zammad/set_run.rb"
+    dest: /opt/containers/zammad/manuel/zammad/set_run.rb
+    mode: '644'
+
+- name: copy manuel-set-run
+  ansible.builtin.copy:
+    src: "{{ role_path }}/scripts/manuel-set-run"
+    dest: /usr/local/bin/manuel-set-run
+    mode: '755'
+
+- name: create the SSH key of n8n
+  ansible.builtin.command:
+    cmd: ssh-keygen -t ed25519 -N '' -C n8n-set-run -f /root/.ssh/n8n_set_run
+    creates: /root/.ssh/n8n_set_run
+
+- name: read the public key of n8n
+  ansible.builtin.slurp:
+    src: /root/.ssh/n8n_set_run.pub
+  register: n8n_set_run_key
+
+- name: allow the key of n8n only for manuel-set-run
+  ansible.posix.authorized_key:
+    user: root
+    key: "{{ n8n_set_run_key.content | b64decode }}"
+    key_options: 'restrict,command="/usr/local/bin/manuel-set-run"'

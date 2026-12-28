@@ -1,0 +1,27 @@
+#!/bin/sh
+# Forced command for the SSH key of n8n in /root/.ssh/authorized_keys, see ADR 91 in the MANUEL repo,
+# docs/adr/0091-laeufe-am-satz-aus-n8n-per-ssh-starten.adoc. Accepts only "<step> <date>" and runs one step of
+# manuel/zammad/set_run.rb in the railsserver, one step at a time. The step web reads its JSON from stdin.
+set -euf
+# shellcheck disable=SC2086
+set -- ${SSH_ORIGINAL_COMMAND:-}
+if [ $# -ne 2 ]; then
+  echo "Aufruf: <tickets|details|type|web> <JJJJ-MM-TT>" >&2
+  exit 2
+fi
+case "$1" in
+  tickets|details|type|web) ;;
+  *) echo "Unbekannter Schritt $1" >&2; exit 2 ;;
+esac
+if ! printf '%s' "$2" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}'; then
+  echo "Kein Datum $2" >&2
+  exit 2
+fi
+
+exec 9>/run/lock/manuel-set-run.lock
+if ! flock -n 9; then
+  echo "Es läuft schon ein Schritt" >&2
+  exit 3
+fi
+docker cp /opt/containers/zammad/manuel/zammad/set_run.rb zammad-railsserver:/tmp/set_run.rb
+exec docker exec -i -e STEP="$1" -e TAG="$2" zammad-railsserver bundle exec rails runner /tmp/set_run.rb

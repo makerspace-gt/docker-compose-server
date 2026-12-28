@@ -156,6 +156,13 @@
     zammad_parts: n8n,translations
   tags: [zammad-n8n, never]
 
+- name: let n8n start runs on the devices of a Repair Café
+  ansible.builtin.include_tasks:
+    file: set_run.yaml
+    apply:
+      tags: [zammad-set-run]
+  tags: [zammad-set-run, never]
+
 - name: back up zammad
   ansible.builtin.include_tasks:
     file: backup.yaml
