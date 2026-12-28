@@ -4,7 +4,9 @@
 #   STEP=tickets  lists the devices of TAG as in ADR 86, tickets in Repairs whose last date tag is TAG, no No-show
 #   STEP=details  asks the agent for brand, model, age and power source for each of them
 #   STEP=type     asks the agent for the device type for each of them
-#   STEP=web      reads the results of the web search as JSON from stdin and writes them as user n8n, ADR 87
+#   STEP=web      reads the results of the web search as JSON from stdin and writes them as user n8n, ADR 87.
+#                 manuel-set-run takes them from web-<TAG>.json in the evaluations folder of n8n, only for devices
+#                 of TAG. Each item has id, query, model, hits with title and url, and answer as from Gufo.
 # Agents write through zammad/agent_guard.rb, so only into empty fields. Triggers, time based triggers and
 # notifications stay off, and the title must not change. The last line of the output is "MANUEL_JSON " and the result.
 require 'json'
