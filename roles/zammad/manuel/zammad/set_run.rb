@@ -6,7 +6,8 @@
 #   STEP=type     asks the agent for the device type
 #   STEP=problem  asks the agent for the problem found, ADR 88
 #   STEP=web      searches brand and model in SearXNG on MANUEL, lets Gufo read the hits and writes the result as
-#                 user n8n, ADR 87. Without brand or model it does nothing. Only brand and model leave the house,
+#                 user n8n, ADR 87. Without brand or model it does nothing, and also when a note of a search for
+#                 the same brand and model is already on the ticket. Only brand and model leave the house,
 #                 ADR 48.
 # In this run the agents may overwrite as the agents of ADR 89: a value replaces the old one, an empty answer keeps it,
 # invalid values are dropped, see zammad/agent_guard.rb. The web search fills only empty fields and fixes the spelling
@@ -115,6 +116,16 @@ def web_lookup(ticket)
     'hits' => hits.map { |h| { 'title' => h['title'], 'url' => h['url'] } } }
 end
 
+WEB_SUBJECT = 'Websuche zu Marke und Bezeichnung'.freeze
+
+# True when a note of an earlier web search for exactly this brand and model is on the ticket
+def web_done?(ticket)
+  n8n = User.find_by!(login: 'n8n')
+  query = CGI.escapeHTML("#{ticket.brand} #{ticket.device_model}")
+  Ticket::Article.where(ticket_id: ticket.id, created_by_id: n8n.id, subject: WEB_SUBJECT)
+                 .any? { |article| article.body.include?("Websuche nach „#{query}“") }
+end
+
 def web_apply(ticket, item)
   n8n = User.find_by!(login: 'n8n')
   answer = item['answer'] || {}
@@ -159,7 +170,7 @@ def web_apply(ticket, item)
     ticket.update!(changes.merge(updated_by_id: n8n.id)) if changes.any?
     Ticket::Article.create!(ticket_id: ticket.id, type: Ticket::Article::Type.lookup(name: 'note'),
                             sender: Ticket::Article::Sender.lookup(name: 'Agent'), internal: true,
-                            content_type: 'text/html', subject: 'Websuche zu Marke und Bezeichnung', body: body,
+                            content_type: 'text/html', subject: WEB_SUBJECT, body: body,
                             created_by_id: n8n.id, updated_by_id: n8n.id)
   end
   UserInfo.current_user_id = 1
@@ -171,10 +182,15 @@ def web_apply(ticket, item)
 end
 
 error = nil
+skipped = nil
 if step == 'web'
   begin
-    item = web_lookup(ticket)
-    web_apply(ticket, item) if item
+    if web_done?(ticket)
+      skipped = 'Websuche für diese Marke und Bezeichnung schon gemacht'
+    else
+      item = web_lookup(ticket)
+      web_apply(ticket, item) if item
+    end
   rescue => e
     error = "Websuche: #{e.class} #{e.message}"
   end
@@ -188,4 +204,4 @@ if ticket.title != title
   finish({ id: ticket.id, number: ticket.number, error: 'Titel hatte sich geändert und wurde zurückgesetzt' }, 1)
 end
 changes = FIELDS.reject { |field| ticket[field] == before[field] }.index_with { |field| ticket[field] }
-finish({ id: ticket.id, number: ticket.number, step: step, changes: changes, error: error }.compact)
+finish({ id: ticket.id, number: ticket.number, step: step, changes: changes, skipped: skipped, error: error }.compact)
