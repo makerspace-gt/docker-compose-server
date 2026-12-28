@@ -1,8 +1,7 @@
 #!/bin/sh
 # Forced command for the SSH key of n8n in /root/.ssh/authorized_keys, see ADR 91 in the MANUEL repo,
 # docs/adr/0091-laeufe-am-satz-aus-n8n-per-ssh-starten.adoc. Accepts only "<step> <ticket id>" and runs one step of
-# manuel/zammad/set_run.rb for that ticket in the railsserver, one step at a time. The step web reads
-# /opt/containers/n8n/evaluations/web-<ticket id>.json.
+# manuel/zammad/set_run.rb for that ticket in the railsserver, one step at a time. The step web searches itself.
 set -euf
 cmd=${SSH_ORIGINAL_COMMAND:-}
 # The SSH node of n8n always puts "cd <working directory> 1> /dev/null 2> /dev/null; " in front, through node-ssh
@@ -30,10 +29,4 @@ if ! flock -w 600 9; then
   exit 3
 fi
 docker cp /opt/containers/zammad/manuel/zammad/set_run.rb zammad-railsserver:/tmp/set_run.rb
-input=/dev/null
-# The SSH node of n8n cannot send stdin, so n8n writes the result of its web search into its evaluations folder
-if [ "$1" = web ]; then
-  input="/opt/containers/n8n/evaluations/web-$2.json"
-  [ -f "$input" ] || { echo "Keine Datei $input" >&2; exit 2; }
-fi
-exec docker exec -i -e STEP="$1" -e TICKET="$2" zammad-railsserver bundle exec rails runner /tmp/set_run.rb < "$input"
+exec docker exec -e STEP="$1" -e TICKET="$2" zammad-railsserver bundle exec rails runner /tmp/set_run.rb < /dev/null

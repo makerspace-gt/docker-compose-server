@@ -1,18 +1,20 @@
 # One step for one ticket of a run on the devices of a Repair Café, started by n8n over SSH, see
 # docs/adr/0091-laeufe-am-satz-aus-n8n-per-ssh-starten.adoc. n8n picks the tickets of the tag and calls the steps
-# per ticket in this order: details, web search, web, details, type, problem. Called by manuel-set-run on unseven with
-# rails runner, STEP and TICKET (the id) come from there:
+# per ticket in this order: details, web, details, type, problem. Called by manuel-set-run on unseven with rails
+# runner, STEP and TICKET (the id) come from there:
 #   STEP=details  asks the agent for brand, model, age and power source
 #   STEP=type     asks the agent for the device type
 #   STEP=problem  asks the agent for the problem found, ADR 88
-#   STEP=web      reads the result of the web search of n8n as JSON from stdin and writes it as user n8n, ADR 87.
-#                 manuel-set-run takes it from web-<TICKET>.json in the evaluations folder of n8n. It has query,
-#                 model, hits with title and url, and answer as from Gufo.
+#   STEP=web      searches brand and model in SearXNG on MANUEL, lets Gufo read the hits and writes the result as
+#                 user n8n, ADR 87. Without brand or model it does nothing. Only brand and model leave the house,
+#                 ADR 48.
 # In this run the agents may overwrite as the agents of ADR 89: a value replaces the old one, an empty answer keeps it,
 # invalid values are dropped, see zammad/agent_guard.rb. The web search fills only empty fields and fixes the spelling
 # of the brand. Each changed field gets its own checklist item. Only tickets in Repairs, triggers, time based triggers
 # and notifications stay off, and the title must not change. The last line is "MANUEL_JSON " and the result.
 require 'json'
+require 'net/http'
+require 'uri'
 
 STEPS = { 'details' => 'MANUEL: Device details', 'type' => 'MANUEL: Device type', 'problem' => 'MANUEL: Problem' }.freeze
 FIELDS = %w[device_type brand device_model power_supply year_of_manufacture product_age product_age_qualifier
@@ -22,6 +24,24 @@ FIELDS_TEMPLATE = ['MANUEL Felder geprüft', 'MANUEL fields reviewed'].freeze
 PROBLEM_TEMPLATE = ['MANUEL Befund geprüft', 'MANUEL problem reviewed'].freeze
 OFF = { disable: %w[Transaction::Trigger Transaction::TimeBasedTrigger Transaction::Notification],
         disable_notification: true }.freeze
+# Reached from the containers of Zammad on unseven over Tailscale, as the agents reach Gufo
+SEARXNG = 'http://manuel:8888/search'.freeze
+GUFO = URI('http://manuel:8080/v1/chat/completions')
+WEB_PROMPT = <<~TEXT.freeze
+  You read web search results about one device and answer with JSON only, no other text.
+  Device: brand "%<brand>s", model "%<model>s".
+  Keys:
+  - brand: the official spelling of the brand as the manufacturer writes it, or "" if the results do not show it
+  - launch_year: the year the model first came on the market as a number, or null if no result names it
+  - power_supply: one of %<power>s, or "" if unclear. mains means a plug for 230 V, adapter an external power supply
+  - device_kind: what kind of device it is in a few English words, or ""
+  - sources: an object with the URL of the result for each of brand, launch_year, power_supply and device_kind that
+    you filled, taken from the results below
+  Use only the results below. Do not guess.
+
+  Results:
+  %<results>s
+TEXT
 
 def finish(result, code = 0)
   puts "MANUEL_JSON #{result.to_json}"
@@ -66,6 +86,35 @@ rescue => e
   "#{e.class} #{e.message}"
 end
 
+def power_options
+  ObjectManager::Attribute.get(object: 'Ticket', name: 'power_supply').data_option[:options].keys.map(&:to_s)
+end
+
+# Searches only brand and model and returns query, model, hits and the answer of Gufo, nil without both
+def web_lookup(ticket)
+  return if ticket.brand.blank? || ticket.device_model.blank?
+
+  query = "#{ticket.brand} #{ticket.device_model}"
+  uri = URI("#{SEARXNG}?#{URI.encode_www_form(q: query, format: 'json')}")
+  found = Net::HTTP.start(uri.host, uri.port, read_timeout: 60) { |http| JSON.parse(http.get(uri.request_uri).body) }
+  hits = Array(found['results']).first(5)
+  text = hits.each_with_index.map { |h, i| "[#{i + 1}] #{h['title']}\nURL: #{h['url']}\n#{h['content']}" }.join("\n\n")
+  prompt = format(WEB_PROMPT, brand: ticket.brand, model: ticket.device_model, power: power_options, results: text)
+  reply = Net::HTTP.start(GUFO.host, GUFO.port, read_timeout: 600) do |http|
+    body = { model: 'qwen4', temperature: 0, messages: [{ role: 'user', content: prompt }] }.to_json
+    JSON.parse(http.post(GUFO.path, body, 'Content-Type' => 'application/json').body)
+  end
+  content = reply.dig('choices', 0, 'message', 'content').to_s
+  json = content[content.index('{')..content.rindex('}')] if content.include?('{') && content.include?('}')
+  answer = begin
+    json ? JSON.parse(json) : {}
+  rescue JSON::ParserError
+    {}
+  end
+  { 'query' => query, 'model' => ticket.device_model, 'answer' => answer,
+    'hits' => hits.map { |h| { 'title' => h['title'], 'url' => h['url'] } } }
+end
+
 def web_apply(ticket, item)
   n8n = User.find_by!(login: 'n8n')
   answer = item['answer'] || {}
@@ -76,7 +125,6 @@ def web_apply(ticket, item)
   changes = {}
 
   web_power = answer['power_supply'].to_s
-  power_options = ObjectManager::Attribute.get(object: 'Ticket', name: 'power_supply').data_option[:options].keys
   changes['power_supply'] = web_power if ticket.power_supply.blank? && power_options.include?(web_power)
 
   launch = answer['launch_year'].to_s[%r{\A\d{4}\z}]&.to_i
@@ -124,7 +172,12 @@ end
 
 error = nil
 if step == 'web'
-  web_apply(ticket, JSON.parse($stdin.read))
+  begin
+    item = web_lookup(ticket)
+    web_apply(ticket, item) if item
+  rescue => e
+    error = "Websuche: #{e.class} #{e.message}"
+  end
 else
   error = ask(AI::Agent.find_by!(name: STEPS[step]), ticket, step)
 end
