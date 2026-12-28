@@ -4,8 +4,13 @@
 # manuel/zammad/set_run.rb for that ticket in the railsserver, one step at a time. The step web reads
 # /opt/containers/n8n/evaluations/web-<ticket id>.json.
 set -euf
+cmd=${SSH_ORIGINAL_COMMAND:-}
+# The SSH node of n8n always puts "cd <working directory> 1> /dev/null 2> /dev/null; " in front, through node-ssh
+case "$cmd" in
+  cd\ *\;*) cmd=${cmd##*;} ;;
+esac
 # shellcheck disable=SC2086
-set -- ${SSH_ORIGINAL_COMMAND:-}
+set -- $cmd
 if [ $# -ne 2 ]; then
   echo "Aufruf: <details|web|type|problem> <Ticket-ID>" >&2
   exit 2
