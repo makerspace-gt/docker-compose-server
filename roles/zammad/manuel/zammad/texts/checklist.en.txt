@@ -29,6 +29,15 @@ Field Age in years checked
 Field Age given as checked
 Field Power source checked
 
+[finding] MANUEL problem found
+Field Problem checked
+
+[review] MANUEL fields reviewed
+Fields changed or emptied by MANUEL checked, see history
+
+[review_problem] MANUEL problem reviewed
+Problem rewritten by MANUEL checked, see history
+
 [solution] MANUEL solution approach
 Solution approach of MANUEL read
 Solution approach marked as helpful or not helpful

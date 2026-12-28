@@ -8,7 +8,7 @@
 # Repair Café, so it shows only donations and needs. Workflows of an older Zammad stay as they are.
 
 DEVICE_FIELDS = %w[device_type brand device_model year_of_manufacture product_age product_age_qualifier power_supply
-                   problem_reported problem_found solution repair_result hazards safety_test].freeze
+                   problem_reported problem problem_found solution repair_result hazards safety_test].freeze
 EVENT_FIELDS = %w[donations needs].freeze
 
 def core_workflow(name, german, priority:, groups: nil, fields:, operator:)

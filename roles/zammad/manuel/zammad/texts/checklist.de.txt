@@ -29,6 +29,15 @@ Feld Alter in Jahren geprüft
 Feld Angabe zum Alter geprüft
 Feld Stromversorgung geprüft
 
+[finding] MANUEL Befund
+Feld Befund geprüft
+
+[review] MANUEL Felder geprüft
+Von MANUEL geänderte oder geleerte Felder geprüft, siehe Historie
+
+[review_problem] MANUEL Befund geprüft
+Von MANUEL neu geschriebenen Befund geprüft, siehe Historie
+
 [solution] MANUEL Lösungsansatz
 Lösungsansatz von MANUEL gelesen
 Lösungsansatz als hilfreich oder nicht hilfreich markiert

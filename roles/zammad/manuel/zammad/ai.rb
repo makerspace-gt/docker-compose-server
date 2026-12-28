@@ -20,15 +20,24 @@
 # prompt in zammad/prompts/device_details.*. zammad/catalog_defaults.rb suggests power source, hazards and safety
 # test from the device type.
 #
-# One macro starts all three agents. The trigger does the same for new tickets, it is off until the team switches it
+# Problem found: a custom agent writes what was found and done into the field problem, from request and notes, with
+# the prompt in zammad/prompts/problem.*, see docs/adr/0088-defekt-und-loesung-im-feld-befund-zusammenfassen.adoc.
+#
+# One macro starts these agents. The trigger does the same for new tickets, it is off until the team switches it
 # on, and a later run never changes active. zammad/agent_guard.rb keeps them from overwriting filled fields,
-# see docs/adr/0075-geraet-und-defekt-auf-klick-erkennen.adoc.
+# see docs/adr/0075-geraet-und-defekt-auf-klick-erkennen.adoc. Their order by n8n follows ADR 90.
+#
+# Review fields and Review problem may overwrite and empty, each only by its macro or a run on a set with
+# zammad/review.rb, see docs/adr/0089-felder-mit-einem-zweiten-agenten-berichtigen.adoc.
 
 require 'csv'
 
 CATEGORIZER_AGENT = 'MANUEL: Device type'.freeze
 PROBLEM_AGENT = 'MANUEL: Problem as reported'.freeze
 DETAILS_AGENT = 'MANUEL: Device details'.freeze
+FINDING_AGENT = 'MANUEL: Problem'.freeze
+REVIEW_FIELDS_AGENT = 'MANUEL: Review fields'.freeze
+REVIEW_PROBLEM_AGENT = 'MANUEL: Review problem'.freeze
 
 ollama_url = ENV['MANUEL_OLLAMA_URL'].presence
 if ollama_url
@@ -127,6 +136,93 @@ if DETAILS.all? { |name| ObjectManager::Attribute.get(object: 'Ticket', name: na
   agent_save(agent, true)
   recognise << agent
   puts "Agent #{agent.name}, aktiv #{agent.active}"
+end
+
+# Problem found: what was found and done, from request and notes, see
+# docs/adr/0088-defekt-und-loesung-im-feld-befund-zusammenfassen.adoc. Only into an empty field.
+if ObjectManager::Attribute.get(object: 'Ticket', name: 'problem')
+  prompt = ->(part) { File.read(File.join(__dir__, 'prompts', "problem.#{part}.md"), encoding: 'utf-8').strip }
+  agent = AI::Agent.find_or_initialize_by(name: FINDING_AGENT)
+  agent.assign_attributes(
+    agent_type:        'CustomAIAgent',
+    definition:        {
+      'role_description' => prompt.('role'),
+      'instruction'      => prompt.('instruction'),
+      'entity_context'   => { 'object_attributes' => ['title'], 'articles' => 'all' },
+      'result_structure' => { 'problem' => 'string' },
+    },
+    action_definition: {
+      'mapping'           => { 'ticket.problem' => { 'value' => '#{ai_agent_result.problem}' } } # rubocop:disable Lint/InterpolationCheck
+                               .merge(checklist_mapping('finding')),
+      'skip_blank_values' => true,
+    },
+    note:              'Problem found and what was done, from request and notes, ADR 88, checklist ADR 82',
+  )
+  agent_save(agent, true)
+  recognise << agent
+  puts "Agent #{agent.name}, aktiv #{agent.active}"
+end
+
+# Agents that may overwrite and empty fields, only by macro or a run on a set, never by trigger, see
+# docs/adr/0089-felder-mit-einem-zweiten-agenten-berichtigen.adoc. "-" empties a field, zammad/agent_guard.rb
+# keeps only real changes and adds the checklist only then.
+REVIEW_FIELDS = (['device_type'] + DETAILS).freeze
+if descriptions.present? && REVIEW_FIELDS.all? { |name| ObjectManager::Attribute.get(object: 'Ticket', name: name) }
+  prompt = ->(part) { File.read(File.join(__dir__, 'prompts', "review_fields.#{part}.md"), encoding: 'utf-8').strip }
+  options = lambda do |name|
+    ObjectManager::Attribute.get(object: 'Ticket', name: name).data_option[:options].keys.compact_blank.index_with { '' }
+  end
+  agent = AI::Agent.find_or_initialize_by(name: REVIEW_FIELDS_AGENT)
+  agent.assign_attributes(
+    agent_type:        'CustomAIAgent',
+    definition:        {
+      'role_description'    => prompt.('role'),
+      'instruction'         => prompt.('instruction'),
+      'instruction_context' => { 'object_attributes' => { 'device_type' => descriptions }
+                                   .merge(%w[product_age_qualifier power_supply].index_with { |name| options.(name) }) },
+      'entity_context'      => { 'object_attributes' => ['title'] + REVIEW_FIELDS, 'articles' => 'all' },
+      'result_structure'    => REVIEW_FIELDS.index_with { 'string' },
+    },
+    action_definition: {
+      'mapping'           => REVIEW_FIELDS.to_h { |name| ["ticket.#{name}", { 'value' => "\#{ai_agent_result.#{name}}" }] }
+                                          .merge(checklist_mapping('review')),
+      'skip_blank_values' => false,
+    },
+    note:              'Corrects or empties device type and details, only by macro, ADR 89, checklist ADR 82',
+  )
+  agent_save(agent, true)
+  macro = Macro.find_or_initialize_by(name: tr('Review fields', 'Felder prüfen'))
+  macro.assign_attributes(perform: { 'ai.ai_agent' => { 'ai_agent_id' => [agent.id] } }, ux_flow_next_up: 'none',
+                          note: 'Corrects device type and details, also filled ones, ADR 89')
+  agent_save(macro, true)
+  puts "Agent #{agent.name}, aktiv #{agent.active}, Makro #{macro.name}"
+end
+
+if ObjectManager::Attribute.get(object: 'Ticket', name: 'problem')
+  role = File.read(File.join(__dir__, 'prompts', 'problem.role.md'), encoding: 'utf-8').strip
+  instruction = File.read(File.join(__dir__, 'prompts', 'review_problem.instruction.md'), encoding: 'utf-8').strip
+  agent = AI::Agent.find_or_initialize_by(name: REVIEW_PROBLEM_AGENT)
+  agent.assign_attributes(
+    agent_type:        'CustomAIAgent',
+    definition:        {
+      'role_description' => role,
+      'instruction'      => instruction,
+      'entity_context'   => { 'object_attributes' => %w[title problem], 'articles' => 'all' },
+      'result_structure' => { 'problem' => 'string' },
+    },
+    action_definition: {
+      'mapping'           => { 'ticket.problem' => { 'value' => '#{ai_agent_result.problem}' } } # rubocop:disable Lint/InterpolationCheck
+                               .merge(checklist_mapping('review_problem')),
+      'skip_blank_values' => false,
+    },
+    note:              'Writes the problem found again, also a filled one, only by macro, ADR 88 and 89, checklist ADR 82',
+  )
+  agent_save(agent, true)
+  macro = Macro.find_or_initialize_by(name: tr('Review problem', 'Befund prüfen'))
+  macro.assign_attributes(perform: { 'ai.ai_agent' => { 'ai_agent_id' => [agent.id] } }, ux_flow_next_up: 'none',
+                          note: 'Writes the problem found again from request and notes, ADR 88 and 89')
+  agent_save(macro, true)
+  puts "Agent #{agent.name}, aktiv #{agent.active}, Makro #{macro.name}"
 end
 
 if recognise.any?

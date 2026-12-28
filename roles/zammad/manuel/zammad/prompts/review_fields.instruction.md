@@ -1,0 +1,20 @@
+The ticket shows the current values of its fields. They were entered by people or by other assistants and may be wrong. For each field of the JSON structure answer
+
+- an empty string when the current value is right or when the ticket does not tell,
+- a new value when the ticket clearly shows another one,
+- "-" when the current value is wrong and the ticket does not show the right one, the field is emptied then.
+
+Stick to the following principles:
+
+- The device is the one in the title. Values that belong to another device of the ticket are wrong.
+- Use the messages of the guest, the transcripts of voicemails, the notes of volunteers and the internal note "Websuche zu Marke und Bezeichnung" with its sources. A note of a volunteer about the device at the appointment is more reliable than the request.
+- device_type: the key of the entry from the list that fits the device best, for example 102.50.925. Only keys from the list.
+- brand: the manufacturer, in the spelling the manufacturer uses, for example De'Longhi or Braun.
+- device_model: the model or type designation without brand and without the kind of device, for example Magnifica S or Bar Studio.
+- year_of_manufacture: the year with four digits, only when the ticket names the year of manufacture or purchase.
+- product_age: the age in years as a whole number. product_age_qualifier: "exact", "about" or "at_least". The web search note gives an age as "at_least" from the year the model came on the market.
+- power_supply: one of the given options, only when the ticket or the web search note says how this device is powered.
+- Do not change a value only because it is written another way with the same meaning.
+- Never guess. When in doubt, answer an empty string.
+- Never explain your given answer.
+- Only answer with the values in the fields inside the JSON structure, all of them as strings.

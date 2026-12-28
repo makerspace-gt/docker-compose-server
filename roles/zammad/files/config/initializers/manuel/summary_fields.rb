@@ -9,7 +9,7 @@
 
 module ManuelSummaryFields
   FIELDS = %w[device_type brand device_model year_of_manufacture product_age product_age_qualifier power_supply
-              problem_reported problem_found solution repair_result hazards safety_test].freeze
+              problem_reported problem problem_found solution repair_result hazards safety_test].freeze
 
   RULE = <<~RULE.freeze
     - The <ticket_fields> after the conversation hold details the repair team entered in the ticket, like the device, the problem found, the solution and the result. They are more reliable than the conversation. Use them in the "customer_request" and the "conversation_summary", and mention the result of the repair when it is given.

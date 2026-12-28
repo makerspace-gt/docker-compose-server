@@ -95,6 +95,10 @@ field('power_supply', tr('Power source', 'Stromversorgung'), 'select',
                'none'         => ['No cable (mechanical)', 'ohne Kabel (Mechanik)'] }), 1140)
 # The defect reported or suspected before the event, the defect found during the repair and the solution
 field('problem_reported', tr('Problem as reported', 'Defekt laut Anmeldung'), 'textarea', text, 1130)
+# What was found and done, written by an AI agent from request and notes and sent as problem to the Open Repair
+# Alliance. It replaces the three fields around it once their contents are moved, see
+# docs/adr/0088-defekt-und-loesung-im-feld-befund-zusammenfassen.adoc
+field('problem', tr('Problem', 'Befund'), 'textarea', text, 1135)
 field('problem_found', tr('Problem found', 'Festgestellter Defekt'), 'textarea', text, 1200)
 field('solution', tr('Solution', 'Lösung'), 'textarea', text, 1205)
 field('repair_result', tr('Result', 'Ergebnis'), 'tree_select',

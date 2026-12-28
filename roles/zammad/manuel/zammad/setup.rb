@@ -84,7 +84,7 @@ end
 # the transcription in docker-compose-server. Runs with every part, so a macro of an earlier run follows.
 REPAIR_MACROS = ['Transcribe recordings', 'Take over contact data', 'Recognise device and defect',
                  'Title from brand and device', 'Add intake checklist', 'Add repair checklist',
-                 'Solution approach by MANUEL'].freeze
+                 'Solution approach by MANUEL', 'Review fields', 'Review problem'].freeze
 repair_groups = Group.where(name: ['Repairs', 'Repairs::Requests', 'Repairs::Events']).order(:id).to_a
 if repair_groups.any?
   macros = Macro.where(name: REPAIR_MACROS).order(:name).to_a
