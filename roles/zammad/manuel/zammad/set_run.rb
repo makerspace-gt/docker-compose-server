@@ -8,8 +8,9 @@
 #   STEP=web      reads the results of the web search as JSON from stdin and writes them as user n8n, ADR 87.
 #                 manuel-set-run takes them from web-<TAG>.json in the evaluations folder of n8n, only for devices
 #                 of TAG. Each item has id, query, model, hits with title and url, and answer as from Gufo.
-# Agents write through zammad/agent_guard.rb, so only into empty fields. Triggers, time based triggers and
-# notifications stay off, and the title must not change. The last line of the output is "MANUEL_JSON " and the result.
+# Agents write through zammad/agent_guard.rb as the agents of ADR 89: a value replaces the old one, an empty answer
+# keeps it, invalid values are dropped, and each changed field gets its own checklist item. Triggers, time based
+# triggers and notifications stay off, and the title must not change. The last line of the output is "MANUEL_JSON " and the result.
 require 'json'
 
 STEPS = { 'details' => 'MANUEL: Device details', 'type' => 'MANUEL: Device type', 'problem' => 'MANUEL: Problem' }.freeze
@@ -43,8 +44,14 @@ def keep_title!(ticket, title)
   exit 1
 end
 
-def ask(agent, ticket)
+# Checklist templates whose pattern gives one item per changed field, see zammad/texts/checklist.de.txt
+REVIEW_TEMPLATES = { 'problem' => ['MANUEL Befund geprüft', 'MANUEL problem reviewed'] }
+                   .tap { |h| h.default = ['MANUEL Felder geprüft', 'MANUEL fields reviewed'] }.freeze
+
+# The agent may overwrite filled fields in this run, as the agents of ADR 89: a value replaces, an empty answer keeps
+def ask(agent, ticket, step)
   run = Service::AI::Agent::Run.new(ai_agent: agent, ticket: ticket)
+  run.define_singleton_method(:manuel_review?) { true }
   attempts = 0
   begin
     attempts += 1
@@ -55,6 +62,10 @@ def ask(agent, ticket)
     retry if attempts < 3
     return e.message
   end
+  changes = template.perform
+  changes.delete('checklist.add_from_template')
+  review = ChecklistTemplate.find_by(name: REVIEW_TEMPLATES[step], active: true)
+  changes['checklist.add_from_template'] = { 'checklist_template_id' => review.id.to_s } if review
   run.send(:apply_perform_changes, template)
   nil
 rescue => e
@@ -127,7 +138,7 @@ result =
     devices(tag).map do |ticket|
       title = ticket.title
       before = FIELDS.index_with { |field| ticket[field] }
-      error = ask(agent, ticket)
+      error = ask(agent, ticket, step)
       keep_title!(ticket, title)
       changed = FIELDS.reject { |field| ticket[field] == before[field] }.index_with { |field| ticket[field] }
       puts "#{ticket.number} #{title.inspect} #{error || changed.inspect}"
