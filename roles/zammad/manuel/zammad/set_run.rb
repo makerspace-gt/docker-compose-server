@@ -4,6 +4,7 @@
 #   STEP=tickets  lists the devices of TAG as in ADR 86, tickets in Repairs whose last date tag is TAG, no No-show
 #   STEP=details  asks the agent for brand, model, age and power source for each of them
 #   STEP=type     asks the agent for the device type for each of them
+#   STEP=problem  asks the agent for the problem found for each of them, ADR 88
 #   STEP=web      reads the results of the web search as JSON from stdin and writes them as user n8n, ADR 87.
 #                 manuel-set-run takes them from web-<TAG>.json in the evaluations folder of n8n, only for devices
 #                 of TAG. Each item has id, query, model, hits with title and url, and answer as from Gufo.
@@ -11,8 +12,9 @@
 # notifications stay off, and the title must not change. The last line of the output is "MANUEL_JSON " and the result.
 require 'json'
 
-STEPS = { 'details' => 'MANUEL: Device details', 'type' => 'MANUEL: Device type' }.freeze
-FIELDS = %w[device_type brand device_model power_supply year_of_manufacture product_age product_age_qualifier].freeze
+STEPS = { 'details' => 'MANUEL: Device details', 'type' => 'MANUEL: Device type', 'problem' => 'MANUEL: Problem' }.freeze
+FIELDS = %w[device_type brand device_model power_supply year_of_manufacture product_age product_age_qualifier
+            problem].freeze
 DATE_TAG = %r{\A\d{4}-\d{2}-\d{2}\z}
 OFF = { disable: %w[Transaction::Trigger Transaction::TimeBasedTrigger Transaction::Notification],
         disable_notification: true }.freeze
