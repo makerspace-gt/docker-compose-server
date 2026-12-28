@@ -1,54 +1,48 @@
-# One step of the run on the devices of a Repair Café, started by n8n over SSH, see
-# docs/adr/0091-laeufe-am-satz-aus-n8n-per-ssh-starten.adoc. Called by manuel-set-run on unseven with rails runner,
-# STEP and TAG come from there:
-#   STEP=tickets  lists the devices of TAG as in ADR 86, tickets in Repairs whose last date tag is TAG, no No-show
-#   STEP=details  asks the agent for brand, model, age and power source for each of them
-#   STEP=type     asks the agent for the device type for each of them
-#   STEP=problem  asks the agent for the problem found for each of them, ADR 88
-#   STEP=web      reads the results of the web search as JSON from stdin and writes them as user n8n, ADR 87.
-#                 manuel-set-run takes them from web-<TAG>.json in the evaluations folder of n8n, only for devices
-#                 of TAG. Each item has id, query, model, hits with title and url, and answer as from Gufo.
-# Agents write through zammad/agent_guard.rb as the agents of ADR 89: a value replaces the old one, an empty answer
-# keeps it, invalid values are dropped, and each changed field gets its own checklist item. Triggers, time based
-# triggers and notifications stay off, and the title must not change. The last line of the output is "MANUEL_JSON " and the result.
+# One step for one ticket of a run on the devices of a Repair Café, started by n8n over SSH, see
+# docs/adr/0091-laeufe-am-satz-aus-n8n-per-ssh-starten.adoc. n8n picks the tickets of the tag and calls the steps
+# per ticket in this order: details, web search, web, details, type, problem. Called by manuel-set-run on unseven with
+# rails runner, STEP and TICKET (the id) come from there:
+#   STEP=details  asks the agent for brand, model, age and power source
+#   STEP=type     asks the agent for the device type
+#   STEP=problem  asks the agent for the problem found, ADR 88
+#   STEP=web      reads the result of the web search of n8n as JSON from stdin and writes it as user n8n, ADR 87.
+#                 manuel-set-run takes it from web-<TICKET>.json in the evaluations folder of n8n. It has query,
+#                 model, hits with title and url, and answer as from Gufo.
+# In this run the agents may overwrite as the agents of ADR 89: a value replaces the old one, an empty answer keeps it,
+# invalid values are dropped, see zammad/agent_guard.rb. The web search fills only empty fields and fixes the spelling
+# of the brand. Each changed field gets its own checklist item. Only tickets in Repairs, triggers, time based triggers
+# and notifications stay off, and the title must not change. The last line is "MANUEL_JSON " and the result.
 require 'json'
 
 STEPS = { 'details' => 'MANUEL: Device details', 'type' => 'MANUEL: Device type', 'problem' => 'MANUEL: Problem' }.freeze
 FIELDS = %w[device_type brand device_model power_supply year_of_manufacture product_age product_age_qualifier
             problem].freeze
-DATE_TAG = %r{\A\d{4}-\d{2}-\d{2}\z}
+# Checklist templates whose pattern gives one item per changed field, see zammad/texts/checklist.de.txt
+FIELDS_TEMPLATE = ['MANUEL Felder geprüft', 'MANUEL fields reviewed'].freeze
+PROBLEM_TEMPLATE = ['MANUEL Befund geprüft', 'MANUEL problem reviewed'].freeze
 OFF = { disable: %w[Transaction::Trigger Transaction::TimeBasedTrigger Transaction::Notification],
         disable_notification: true }.freeze
 
+def finish(result, code = 0)
+  puts "MANUEL_JSON #{result.to_json}"
+  exit code
+end
+
 step = ENV.fetch('STEP')
-tag = ENV.fetch('TAG')
-abort "Unbekannter Schritt #{step}" if !(STEPS.keys + %w[tickets web]).include?(step)
-abort "Kein Datum #{tag}" if !tag.match?(DATE_TAG)
+finish({ error: "Unbekannter Schritt #{step}" }, 2) if !(STEPS.keys + ['web']).include?(step)
+ticket = Ticket.find_by(id: ENV.fetch('TICKET').to_i)
+finish({ error: "Kein Ticket #{ENV.fetch('TICKET')} in Repairs" }, 2) if !ticket&.group&.name.to_s.start_with?('Repairs')
 
 UserInfo.current_user_id = 1
 TransactionDispatcher.request_options = -> { OFF }
+title = ticket.title
+before = FIELDS.index_with { |field| ticket[field] }
 
-def devices(tag)
-  Ticket.joins(:group).where(groups: { name: 'Repairs' }).order(:id).select do |ticket|
-    tags = ticket.tag_list
-    tags.include?(tag) && tags.grep(DATE_TAG).max == tag && !ticket[:repair_result].to_s.start_with?('No-show')
-  end
+def template_id(names)
+  ChecklistTemplate.find_by(name: names, active: true)&.id&.to_s
 end
 
-# Puts the title back and stops the run when a step changed it
-def keep_title!(ticket, title)
-  return if ticket.reload.title == title
-
-  Transaction.execute(OFF) { ticket.update!(title: title, updated_by_id: 1) }
-  puts "MANUEL_JSON #{{ error: "Titel von #{ticket.number} hatte sich geändert und wurde zurückgesetzt" }.to_json}"
-  exit 1
-end
-
-# Checklist templates whose pattern gives one item per changed field, see zammad/texts/checklist.de.txt
-REVIEW_TEMPLATES = { 'problem' => ['MANUEL Befund geprüft', 'MANUEL problem reviewed'] }
-                   .tap { |h| h.default = ['MANUEL Felder geprüft', 'MANUEL fields reviewed'] }.freeze
-
-# The agent may overwrite filled fields in this run, as the agents of ADR 89: a value replaces, an empty answer keeps
+# The agent may overwrite in this run, as the agents of ADR 89
 def ask(agent, ticket, step)
   run = Service::AI::Agent::Run.new(ai_agent: agent, ticket: ticket)
   run.define_singleton_method(:manuel_review?) { true }
@@ -64,17 +58,16 @@ def ask(agent, ticket, step)
   end
   changes = template.perform
   changes.delete('checklist.add_from_template')
-  review = ChecklistTemplate.find_by(name: REVIEW_TEMPLATES[step], active: true)
-  changes['checklist.add_from_template'] = { 'checklist_template_id' => review.id.to_s } if review
+  id = template_id(step == 'problem' ? PROBLEM_TEMPLATE : FIELDS_TEMPLATE)
+  changes['checklist.add_from_template'] = { 'checklist_template_id' => id } if id
   run.send(:apply_perform_changes, template)
   nil
 rescue => e
   "#{e.class} #{e.message}"
 end
 
-def web_apply(item, n8n)
-  ticket = Ticket.find(item['id'])
-  title = ticket.title
+def web_apply(ticket, item)
+  n8n = User.find_by!(login: 'n8n')
   answer = item['answer'] || {}
   sources = answer['sources'] || {}
   html = ->(text) { CGI.escapeHTML(text.to_s) }
@@ -112,6 +105,7 @@ def web_apply(item, n8n)
   hits = Array(item['hits']).map { |h| "<a href=\"#{html.(h['url'])}\">#{html.(h['title'])}</a>" }
   body += "<p>Treffer: #{hits.join(', ')}</p>" if hits.any?
 
+  old = changes.keys.index_with { |field| ticket[field] }
   UserInfo.current_user_id = n8n.id
   Transaction.execute(OFF) do
     ticket.update!(changes.merge(updated_by_id: n8n.id)) if changes.any?
@@ -121,29 +115,24 @@ def web_apply(item, n8n)
                             created_by_id: n8n.id, updated_by_id: n8n.id)
   end
   UserInfo.current_user_id = 1
-  keep_title!(ticket, title)
-  { id: ticket.id, number: ticket.number, changes: changes }
+  return if changes.empty? || !(id = template_id(FIELDS_TEMPLATE))
+
+  guard = Object.new.extend(ManuelAgentGuard)
+  guard.define_singleton_method(:ticket) { ticket }
+  guard.send(:manuel_review_items, id, old)
 end
 
-result =
-  case step
-  when 'tickets'
-    devices(tag).map { |t| { id: t.id, number: t.number, title: t.title, brand: t.brand, device_model: t.device_model } }
-  when 'web'
-    tickets = devices(tag).map(&:id)
-    n8n = User.find_by!(login: 'n8n')
-    JSON.parse($stdin.read).select { |item| tickets.include?(item['id'].to_i) }.map { |item| web_apply(item, n8n) }
-  else
-    agent = AI::Agent.find_by!(name: STEPS[step])
-    devices(tag).map do |ticket|
-      title = ticket.title
-      before = FIELDS.index_with { |field| ticket[field] }
-      error = ask(agent, ticket, step)
-      keep_title!(ticket, title)
-      changed = FIELDS.reject { |field| ticket[field] == before[field] }.index_with { |field| ticket[field] }
-      puts "#{ticket.number} #{title.inspect} #{error || changed.inspect}"
-      { id: ticket.id, number: ticket.number, changes: changed, error: error }.compact
-    end
-  end
+error = nil
+if step == 'web'
+  web_apply(ticket, JSON.parse($stdin.read))
+else
+  error = ask(AI::Agent.find_by!(name: STEPS[step]), ticket, step)
+end
 
-puts "MANUEL_JSON #{result.to_json}"
+ticket.reload
+if ticket.title != title
+  Transaction.execute(OFF) { ticket.update!(title: title, updated_by_id: 1) }
+  finish({ id: ticket.id, number: ticket.number, error: 'Titel hatte sich geändert und wurde zurückgesetzt' }, 1)
+end
+changes = FIELDS.reject { |field| ticket[field] == before[field] }.index_with { |field| ticket[field] }
+finish({ id: ticket.id, number: ticket.number, step: step, changes: changes, error: error }.compact)

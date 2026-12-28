@@ -1,34 +1,34 @@
 #!/bin/sh
 # Forced command for the SSH key of n8n in /root/.ssh/authorized_keys, see ADR 91 in the MANUEL repo,
-# docs/adr/0091-laeufe-am-satz-aus-n8n-per-ssh-starten.adoc. Accepts only "<step> <date>" and runs one step of
-# manuel/zammad/set_run.rb in the railsserver, one step at a time. The step web reads
-# /opt/containers/n8n/evaluations/web-<date>.json.
+# docs/adr/0091-laeufe-am-satz-aus-n8n-per-ssh-starten.adoc. Accepts only "<step> <ticket id>" and runs one step of
+# manuel/zammad/set_run.rb for that ticket in the railsserver, one step at a time. The step web reads
+# /opt/containers/n8n/evaluations/web-<ticket id>.json.
 set -euf
 # shellcheck disable=SC2086
 set -- ${SSH_ORIGINAL_COMMAND:-}
 if [ $# -ne 2 ]; then
-  echo "Aufruf: <tickets|details|type|problem|web> <JJJJ-MM-TT>" >&2
+  echo "Aufruf: <details|web|type|problem> <Ticket-ID>" >&2
   exit 2
 fi
 case "$1" in
-  tickets|details|type|problem|web) ;;
+  details|web|type|problem) ;;
   *) echo "Unbekannter Schritt $1" >&2; exit 2 ;;
 esac
-if ! printf '%s' "$2" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}'; then
-  echo "Kein Datum $2" >&2
+if ! printf '%s' "$2" | grep -Eqx '[0-9]{1,9}'; then
+  echo "Keine Ticket-ID $2" >&2
   exit 2
 fi
 
 exec 9>/run/lock/manuel-set-run.lock
-if ! flock -n 9; then
+if ! flock -w 600 9; then
   echo "Es läuft schon ein Schritt" >&2
   exit 3
 fi
 docker cp /opt/containers/zammad/manuel/zammad/set_run.rb zammad-railsserver:/tmp/set_run.rb
 input=/dev/null
-# The SSH node of n8n cannot send stdin, so n8n writes the results of its web search into its evaluations folder
+# The SSH node of n8n cannot send stdin, so n8n writes the result of its web search into its evaluations folder
 if [ "$1" = web ]; then
   input="/opt/containers/n8n/evaluations/web-$2.json"
   [ -f "$input" ] || { echo "Keine Datei $input" >&2; exit 2; }
 fi
-exec docker exec -i -e STEP="$1" -e TAG="$2" zammad-railsserver bundle exec rails runner /tmp/set_run.rb < "$input"
+exec docker exec -i -e STEP="$1" -e TICKET="$2" zammad-railsserver bundle exec rails runner /tmp/set_run.rb < "$input"
