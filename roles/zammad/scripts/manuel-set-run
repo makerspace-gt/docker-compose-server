@@ -2,7 +2,7 @@
 # Forced command for the SSH key of n8n in /root/.ssh/authorized_keys, see ADR 91 in the MANUEL repo,
 # docs/adr/0091-laeufe-am-satz-aus-n8n-per-ssh-starten.adoc. Accepts only "<step> <date>" and runs one step of
 # manuel/zammad/set_run.rb in the railsserver, one step at a time. The step web reads
-/opt/containers/n8n/evaluations/web-<date>.json.
+# /opt/containers/n8n/evaluations/web-<date>.json.
 set -euf
 # shellcheck disable=SC2086
 set -- ${SSH_ORIGINAL_COMMAND:-}
