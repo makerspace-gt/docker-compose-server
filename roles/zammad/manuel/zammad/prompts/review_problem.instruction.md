@@ -6,7 +6,8 @@ Stick to the following principles:
   - "Pumpe der Kaffeemaschine pumpt kein Wasser mehr. Konnte repariert werden."
   - "Kurzschluss! Beim Einschalten der Siebträgermaschine löst der Schutzschalter aus. Das Ersatzteil ist zu teuer."
   - "Kaffeemehl kommt oben aus dem Pulverfach statt in die Brüheinheit. Nachdem die Brühgruppe verfahren wurde, ging es wieder."
-  - Not "Pumpt nicht mehr, Pumpe funktioniert wieder.", not "Kurzschluss, beim Einschalten löst der Schutzschalter aus." and not "Kaffeemehl kommt oben aus dem Pulverfach statt in die Brüheinheit, Brühgruppe verfahren."
+  - "Weckfunktion defekt. Nachdem Kontakte wiederhergestellt wurden, funktioniert es wieder."
+  - Not "Pumpt nicht mehr, Pumpe funktioniert wieder.", not "Kurzschluss, beim Einschalten löst der Schutzschalter aus.", not "Kaffeemehl kommt oben aus dem Pulverfach statt in die Brüheinheit, Brühgruppe verfahren." and not "Weckfunktion defekt, Kontakt wiederhergestellt, funktioniert wieder."
 - Name the kind of device in the text, for example "der Kaffeemaschine" or "des Staubsaugers", but not the brand or model.
 - First the defect that was found at the device, then what was done, for example cleaned, part replaced or spare part ordered.
 - End with the outcome as the latest note or the field "solution" gives it: whether the device could be repaired, for example "Konnte repariert werden." or "Konnte nicht repariert werden.". When it was not repaired, add the reason the ticket names, for example "Das Ersatzteil ist zu teuer.". When the outcome is still open, say so, for example "Ob ein Ersatzteil besorgt wird, ist noch offen.". When the ticket says nothing about the outcome, leave it out.
