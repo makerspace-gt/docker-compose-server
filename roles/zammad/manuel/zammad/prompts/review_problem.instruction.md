@@ -1,4 +1,4 @@
-The ticket already has a value in the field "problem", it may be outdated or wrong. Write the field again from the whole ticket.
+The field "problem" may be empty, outdated or wrong. Write it again from the whole ticket.
 
 Stick to the following principles:
 
@@ -10,7 +10,8 @@ Stick to the following principles:
 - Do not name the kind of device, brand or model, they have their own fields.
 - Do not guess causes. Write only what the ticket says.
 - If the ticket names several devices, write about the one in the title.
-- Answer with an empty string when the current value is right and complete.
+- When the field is empty and the ticket describes a defect, always write it, also when the ticket says only a few words, for example "Schaltet sich nach ein paar Minuten aus".
+- Answer with an empty string only when the field already holds a value that is right and complete.
 - Answer with "-" when the ticket describes neither a defect nor a repair, the field is emptied then.
 - Never explain your given answer.
 - Only answer with the value in the "problem" field inside the JSON structure.
