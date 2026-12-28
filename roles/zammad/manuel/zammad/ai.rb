@@ -140,8 +140,9 @@ end
 
 # Problem found: what was found and done, from request and notes, see
 # docs/adr/0088-defekt-und-loesung-im-feld-befund-zusammenfassen.adoc. Only into an empty field.
-# Both agents for the problem found also read the older fields, the solution above all, as long as they exist
-OLD_PROBLEM_FIELDS = %w[problem_reported problem_found solution].select do |name|
+# Both agents for the problem found also read the older fields, the solution above all, as long as they exist, and
+# the result of the repair, which the problem found always ends with
+OLD_PROBLEM_FIELDS = %w[problem_reported problem_found solution repair_result].select do |name|
   ObjectManager::Attribute.get(object: 'Ticket', name: name)
 end.freeze
 

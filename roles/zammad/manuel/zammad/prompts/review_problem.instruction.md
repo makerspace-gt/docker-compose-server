@@ -10,8 +10,11 @@ Stick to the following principles:
   - Not "Pumpt nicht mehr, Pumpe funktioniert wieder.", not "Kurzschluss, beim Einschalten löst der Schutzschalter aus.", not "Kaffeemehl kommt oben aus dem Pulverfach statt in die Brüheinheit, Brühgruppe verfahren." and not "Weckfunktion defekt, Kontakt wiederhergestellt, funktioniert wieder."
 - Name the kind of device in the text, for example "der Kaffeemaschine" or "des Staubsaugers", but not the brand or model.
 - First the defect that was found at the device, then what was done, for example cleaned, part replaced or spare part ordered.
-- End with the outcome as the latest note or the field "solution" gives it: whether the device could be repaired, for example "Konnte repariert werden." or "Konnte nicht repariert werden.". When it was not repaired, add the reason the ticket names, for example "Das Ersatzteil ist zu teuer.". When the outcome is still open, say so, for example "Ob ein Ersatzteil besorgt wird, ist noch offen.". When the ticket says nothing about the outcome, leave it out.
-- A current value in the old style without the kind of device, in short phrases or without the outcome the ticket names, gets replaced.
+- Always end with the outcome: whether the device could be repaired and, when not, the reason.
+  - Take it from the field "repair_result" when it is set. Its value is English with the reason after "::", write it in German, for example "Fixed" as "Konnte repariert werden.", "Partly fixed" as "Konnte teilweise repariert werden.", "Not repaired::Spare part too expensive" as "Das Ersatzteil ist zu teuer." and "Postponed::Spare part ordered by the visitor" as "Der Gast besorgt ein Ersatzteil.".
+  - When "repair_result" is empty, take it from the latest note or the field "solution". When the outcome is still open, say so, for example "Ob ein Ersatzteil besorgt wird, ist noch offen.".
+  - When the ticket says nothing about the outcome, end with "Ergebnis nicht bekannt.".
+- A current value in the old style without the kind of device, in short phrases or without the outcome, gets replaced.
 - Take what was found and done from the notes of the volunteers and coordinators. When there is no such note, write the defect as the guest describes it.
 - The fields "problem_reported", "problem_found" and "solution" are older fields of the ticket and count like notes of the volunteers. Take the defect from "problem_found", else from "problem_reported", and what was done from "solution".
 - Keep what is right in the current value, add what the notes say since.
