@@ -33,7 +33,9 @@ WEB_PROMPT = <<~TEXT.freeze
   Device: brand "%<brand>s", model "%<model>s".
   Keys:
   - brand: the official spelling of the brand as the manufacturer writes it, or "" if the results do not show it
-  - launch_year: the year the model first came on the market as a number, or null if no result names it
+  - launch_year: the year the model first came on the market as a number, or null if no result names it. Evidence is
+    a test or article about this model with a date, "erhältlich seit", "gelistet seit", "released" or the year of a
+    manual. When results name several years, take the earliest. A shop page without a date is no evidence
   - power_supply: one of %<power>s, or "" if unclear. mains means a plug for 230 V, adapter an external power supply
   - device_kind: what kind of device it is in a few English words, or ""
   - sources: an object with the URL of the result for each of brand, launch_year, power_supply and device_kind that
@@ -91,15 +93,17 @@ def power_options
   ObjectManager::Attribute.get(object: 'Ticket', name: 'power_supply').data_option[:options].keys.map(&:to_s)
 end
 
-# Searches only brand and model and returns query, model, hits and the answer of Gufo, nil without both
-def web_lookup(ticket)
-  return if ticket.brand.blank? || ticket.device_model.blank?
-
-  query = "#{ticket.brand} #{ticket.device_model}"
+def web_search(query)
   uri = URI("#{SEARXNG}?#{URI.encode_www_form(q: query, format: 'json')}")
   found = Net::HTTP.start(uri.host, uri.port, read_timeout: 60) { |http| JSON.parse(http.get(uri.request_uri).body) }
-  hits = Array(found['results']).first(5)
-  text = hits.each_with_index.map { |h, i| "[#{i + 1}] #{h['title']}\nURL: #{h['url']}\n#{h['content']}" }.join("\n\n")
+  Array(found['results']).first(5)
+end
+
+def web_ask(ticket, hits)
+  text = hits.each_with_index.map do |h, i|
+    date = h['publishedDate'].present? ? "\nDate: #{h['publishedDate']}" : ''
+    "[#{i + 1}] #{h['title']}\nURL: #{h['url']}#{date}\n#{h['content']}"
+  end.join("\n\n")
   prompt = format(WEB_PROMPT, brand: ticket.brand, model: ticket.device_model, power: power_options, results: text)
   reply = Net::HTTP.start(GUFO.host, GUFO.port, read_timeout: 600) do |http|
     body = { model: 'qwen4', temperature: 0, messages: [{ role: 'user', content: prompt }] }.to_json
@@ -107,12 +111,28 @@ def web_lookup(ticket)
   end
   content = reply.dig('choices', 0, 'message', 'content').to_s
   json = content[content.index('{')..content.rindex('}')] if content.include?('{') && content.include?('}')
-  answer = begin
+  begin
     json ? JSON.parse(json) : {}
   rescue JSON::ParserError
     {}
   end
-  { 'query' => query, 'model' => ticket.device_model, 'answer' => answer,
+end
+
+# Searches only brand and model and returns query, model, hits and the answer of Gufo, nil without both. Shops rarely
+# name a year, tests do, so without a launch year a second search adds "Test"
+def web_lookup(ticket)
+  return if ticket.brand.blank? || ticket.device_model.blank?
+
+  query = "#{ticket.brand} #{ticket.device_model}"
+  hits = web_search(query)
+  answer = web_ask(ticket, hits)
+  second = nil
+  if answer['launch_year'].blank?
+    second = "#{query} Test"
+    hits = (hits + web_search(second)).uniq { |h| h['url'] }.first(10)
+    answer = web_ask(ticket, hits)
+  end
+  { 'query' => query, 'second' => second, 'model' => ticket.device_model, 'answer' => answer,
     'hits' => hits.map { |h| { 'title' => h['title'], 'url' => h['url'] } } }
 end
 
@@ -162,6 +182,7 @@ def web_apply(ticket, item)
          end.join + '</table>'
   body += "<p>Eingetragen: #{html.(changes.map { |k, v| "#{k} = #{v}" }.join(', '))}</p>" if changes.any?
   hits = Array(item['hits']).map { |h| "<a href=\"#{html.(h['url'])}\">#{html.(h['title'])}</a>" }
+  body += "<p>Ohne Jahr in den ersten Treffern auch gesucht nach „#{html.(item['second'])}“.</p>" if item['second']
   body += "<p>Treffer: #{hits.join(', ')}</p>" if hits.any?
 
   old = changes.keys.index_with { |field| ticket[field] }
