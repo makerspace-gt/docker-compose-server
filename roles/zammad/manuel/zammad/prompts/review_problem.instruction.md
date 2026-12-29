@@ -27,6 +27,7 @@ Stick to the following principles:
 - If the ticket names several devices, write about the one in the title.
 - When the field is empty and the ticket describes a defect, always write it, also when the ticket says only a few words, for example "Der Wasserkocher schaltet sich nach ein paar Minuten aus.".
 - Answer with an empty string only when the field already holds a value that is right and complete.
-- Answer with "-" when the ticket names nothing about the defect, also when the outcome is known, and when the ticket is not about a device to be repaired. The field is emptied then. A current value like "Keine Details zum Defekt bekannt. Konnte repariert werden." gets emptied this way.
+- When the ticket names nothing about the defect but the outcome is known, write only the outcome with the kind of device, for example "Das Radio konnte repariert werden.". A current value like "Keine Details zum Defekt bekannt. Konnte repariert werden." gets replaced this way.
+- Answer with "-" when the ticket names neither defect nor outcome and when the ticket is not about a device to be repaired. The field is emptied then.
 - Never explain your given answer.
 - Only answer with the value in the "problem" field inside the JSON structure.
