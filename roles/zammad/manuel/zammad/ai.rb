@@ -11,7 +11,9 @@
 # container). Zammad sends the key of a tree option as its
 # label, so every description starts with the German name, see
 # docs/adr/0059-art-des-geraets-als-durchsuchbares-baum-feld.adoc. d3:9b checks the result afterwards,
-# see zammad/category_check.rb.
+# see zammad/category_check.rb. Zammad merges the definition of the agent over the one of its type, so the agent
+# also sees brand and model and gets the instruction in zammad/prompts/categorizer.instruction.md: the device, not
+# the broken part, and the most specific entry.
 #
 # Problem as reported: a custom agent writes the defect as the guest describes it, with the prompt in
 # zammad/prompts/problem_reported.*, measured with eval/enrich.
@@ -74,7 +76,12 @@ if File.exist?(classes_path) && File.exist?(catalog_path) && ObjectManager::Attr
   agent.assign_attributes(
     agent_type:           'TicketCategorizer',
     type_enrichment_data: { 'category' => 'device_type', 'multiple' => false },
-    definition:           { 'instruction_context' => { 'object_attributes' => { 'placeholder.category' => descriptions } } },
+    definition:           {
+      'instruction_context' => { 'object_attributes' => { 'placeholder.category' => descriptions } },
+      'instruction'         => File.read(File.join(__dir__, 'prompts', 'categorizer.instruction.md'), encoding: 'utf-8').strip,
+      'entity_context'      => { 'object_attributes' => ['title'] + %w[brand device_model].select { |name| ObjectManager::Attribute.get(object: 'Ticket', name: name) },
+                                 'articles' => 'all' },
+    },
     # Zammad merges the mapping of the type below, which writes the device type, see execution_action_definition
     action_definition:    checklist_mapping('device_type').then { |mapping| mapping.any? ? { 'mapping' => mapping } : {} },
     note:                 'Device type of new tickets from the A and B entries of the catalog, ADR 40, checklist ADR 82',

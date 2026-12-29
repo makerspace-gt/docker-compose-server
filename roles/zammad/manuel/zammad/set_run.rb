@@ -6,9 +6,10 @@
 #   STEP=type     asks the agent for the device type
 #   STEP=problem  asks the agent for the problem found, ADR 88
 #   STEP=web      searches brand and model in SearXNG on MANUEL, lets Gufo read the hits and writes the result as
-#                 user n8n, ADR 87. Without brand or model it does nothing, and also when a note of a search for
-#                 the same brand and model is already on the ticket. Only brand and model leave the house,
-#                 ADR 48.
+#                 user n8n, ADR 87. Without a model it searches brand and the name of the device type from the
+#                 catalog and only fixes the spelling of the brand. Without brand it does nothing, and also when
+#                 a note of a search for the same words is already on the ticket. Only brand, model and the
+#                 name of the device type leave the house, ADR 48.
 # In this run the agents may overwrite as the agents of ADR 89: a value replaces the old one, an empty answer keeps it,
 # invalid values are dropped, see zammad/agent_guard.rb. The web search fills only empty fields and fixes the spelling
 # of the brand. Each changed field gets its own checklist item. Only tickets in Repairs, triggers, time based triggers
@@ -30,9 +31,11 @@ SEARXNG = 'http://manuel:8888/search'.freeze
 GUFO = URI('http://manuel:8080/v1/chat/completions')
 WEB_PROMPT = <<~TEXT.freeze
   You read web search results about one device and answer with JSON only, no other text.
-  Device: brand "%<brand>s", model "%<model>s".
+  Device: brand "%<brand>s", model "%<model>s", kind "%<kind>s".
   Keys:
-  - brand: the official spelling of the brand as the manufacturer writes it, or "" if the results do not show it
+  - brand: the official spelling of the brand as the manufacturer writes it, or "" if the results do not show it.
+    The brand in the ticket may be misspelled or misheard, for example WMS for WMF or Chivo for Tchibo. Give the
+    brand the results show for such a device
   - launch_year: the year the model first came on the market as a number, or null if no result names it. Evidence is
     a test or article about this model with a date, "erhältlich seit", "gelistet seit", "released" or the year of a
     manual. When results name several years, take the earliest. A shop page without a date is no evidence
@@ -104,7 +107,8 @@ def web_ask(ticket, hits)
     date = h['publishedDate'].present? ? "\nDate: #{h['publishedDate']}" : ''
     "[#{i + 1}] #{h['title']}\nURL: #{h['url']}#{date}\n#{h['content']}"
   end.join("\n\n")
-  prompt = format(WEB_PROMPT, brand: ticket.brand, model: ticket.device_model, power: power_options, results: text)
+  prompt = format(WEB_PROMPT, brand: ticket.brand, model: ticket.device_model, kind: kind_name(ticket),
+                              power: power_options, results: text)
   reply = Net::HTTP.start(GUFO.host, GUFO.port, read_timeout: 600) do |http|
     body = { model: 'qwen4', temperature: 0, messages: [{ role: 'user', content: prompt }] }.to_json
     JSON.parse(http.post(GUFO.path, body, 'Content-Type' => 'application/json').body)
@@ -118,16 +122,30 @@ def web_ask(ticket, hits)
   end
 end
 
-# Searches only brand and model and returns query, model, hits and the answer of Gufo, nil without both. Shops rarely
-# name a year, tests do, so without a launch year a second search adds "Test"
-def web_lookup(ticket)
-  return if ticket.brand.blank? || ticket.device_model.blank?
+# The German name of the device type from the catalog, "" without one
+def kind_name(ticket)
+  attribute = ObjectManager::Attribute.get(object: 'Ticket', name: 'device_type')
+  ManuelTreeSelectLabel.name(attribute, ticket.device_type, 'de-de').to_s
+end
 
-  query = "#{ticket.brand} #{ticket.device_model}"
+# The words that leave the house: brand and model, without a model brand and the name of the device type
+def web_query(ticket)
+  return '' if ticket.brand.blank?
+
+  [ticket.brand, ticket.device_model.presence || kind_name(ticket)].compact_blank.join(' ')
+end
+
+# Searches only the words of web_query and returns query, model, hits and the answer of Gufo, nil without a brand.
+# Shops rarely name a year, tests do, so without a launch year a second search adds "Test". Without a model there
+# is no year to find, only the spelling of the brand
+def web_lookup(ticket)
+  return if ticket.brand.blank?
+
+  query = web_query(ticket)
   hits = web_search(query)
   answer = web_ask(ticket, hits)
   second = nil
-  if answer['launch_year'].blank?
+  if answer['launch_year'].blank? && ticket.device_model.present?
     second = "#{query} Test"
     hits = (hits + web_search(second)).uniq { |h| h['url'] }.first(10)
     answer = web_ask(ticket, hits)
@@ -138,10 +156,10 @@ end
 
 WEB_SUBJECT = 'Websuche zu Marke und Bezeichnung'.freeze
 
-# True when a note of an earlier web search for exactly this brand and model is on the ticket
+# True when a note of an earlier web search for exactly these words is on the ticket
 def web_done?(ticket)
   n8n = User.find_by!(login: 'n8n')
-  query = CGI.escapeHTML("#{ticket.brand} #{ticket.device_model}")
+  query = CGI.escapeHTML(web_query(ticket))
   Ticket::Article.where(ticket_id: ticket.id, created_by_id: n8n.id, subject: WEB_SUBJECT)
                  .any? { |article| article.body.include?("Websuche nach „#{query}“") }
 end
@@ -158,24 +176,26 @@ def web_apply(ticket, item)
   answer = item['answer'] || {}
   sources = answer['sources'] || {}
   html = ->(text) { CGI.escapeHTML(text.to_s) }
-  squash = ->(text) { text.to_s.downcase.gsub(%r{[^a-z0-9]}, '') }
   year = event_year(ticket)
+  # Without a model the hits are about the brand only, so nothing but its spelling is taken
+  model = ticket.device_model.present?
   changes = {}
 
-  web_power = answer['power_supply'].to_s
+  web_power = model ? answer['power_supply'].to_s : ''
   changes['power_supply'] = web_power if ticket.power_supply.blank? && power_options.include?(web_power)
 
-  launch = answer['launch_year'].to_s[%r{\A\d{4}\z}]&.to_i
+  launch = model ? answer['launch_year'].to_s[%r{\A\d{4}\z}]&.to_i : nil
   if launch&.between?(1900, year) && ticket.product_age.blank? && ticket.year_of_manufacture.blank?
+    # The launch year goes into the year of manufacture too, the device was built in it at the earliest, so it is
+    # at most this old
+    changes['year_of_manufacture'] = launch
     changes['product_age'] = year - launch
-    # Built in the launch year at the earliest, so the device is at most this old
     changes['product_age_qualifier'] = 'at_most'
   end
 
+  # Gufo decides on the spelling, also for misspelled or misheard brands like WMS for WMF
   web_brand = answer['brand'].to_s.strip
-  if web_brand.present? && web_brand != ticket.brand.to_s && squash.(web_brand) == squash.(ticket.brand)
-    changes['brand'] = web_brand
-  end
+  changes['brand'] = web_brand if web_brand.present? && web_brand != ticket.brand.to_s
 
   rows = [['Marke', ticket.brand, web_brand, sources['brand']],
           ['Bezeichnung', ticket.device_model, item['model'], nil],
