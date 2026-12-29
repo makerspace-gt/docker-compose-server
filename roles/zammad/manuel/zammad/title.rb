@@ -2,8 +2,9 @@
 # docs/adr/0067-betreff-aus-marke-und-art-schreiben.adoc. zammad/tree_select_label.rb makes the placeholder give
 # the German name instead of the key.
 #
-# The trigger writes the title of tickets in Repairs when the device type or the brand changes, also when an AI
-# agent sets them, and when a request gets its appointment. Another trigger moves such a request from
+# The trigger writes the title of tickets created in Repairs and of a request when it gets its appointment. Since
+# 29.12.2026 no longer when the device type or the brand changes later, a person checking the fields should not
+# get a new title each time, the macro rebuilds it. Another trigger moves such a request from
 # Repairs::Requests to Repairs in the same run, before or after this one depending on its name. So a scheduled
 # request counts as Repairs. Other requests keep the title of the guest.
 #
@@ -40,8 +41,6 @@ trigger.assign_attributes(
             { 'name' => 'ticket.state_id', 'operator' => 'has changed', 'value' => [] },
             { 'name' => 'ticket.state_id', 'operator' => 'is', 'value' => scheduled_id },
           ] },
-          { 'name' => 'ticket.device_type', 'operator' => 'has changed', 'value' => [] },
-          { 'name' => 'ticket.brand', 'operator' => 'has changed', 'value' => [] },
         ] },
       ] },
     ] },
