@@ -9,6 +9,8 @@ Stick to the following principles:
 - Name the kind of device in the text, for example "der Kaffeemaschine" or "des Staubsaugers", but not the brand or model.
 - First the defect that was found at the device, then what was done, for example cleaned, part replaced or spare part ordered.
 - Always end with the outcome: whether the device could be repaired and, when not, the reason.
+  - When it was not repaired, say so and add the reason, for example "Die Wartezeit war zu lang, daher wurde das Gerät nicht repariert." The reason alone is not enough, not "Die Wartezeit war zu lang.".
+  - Name the outcome only once. When the sentence about what was done already says that it was repaired, add nothing, for example "Der Schalter war defekt und wurde repariert." and not "Der Schalter war defekt und wurde repariert. Konnte repariert werden.".
   - Take it from the field "repair_result" when it is set. Its value is English with the reason after "::", write it in German, for example "Fixed" as "Konnte repariert werden.", "Partly fixed" as "Konnte teilweise repariert werden.", "Not repaired::Spare part too expensive" as "Das Ersatzteil ist zu teuer." and "Postponed::Spare part ordered by the visitor" as "Ein Ersatzteil wird besorgt.".
   - When "repair_result" is empty, take it from the latest note or the field "solution". When the outcome is still open, say so, for example "Ob ein Ersatzteil besorgt wird, ist noch offen.".
   - When the ticket says nothing about the outcome, end with "Ergebnis nicht bekannt.".
@@ -17,8 +19,9 @@ Stick to the following principles:
 - Keep symptoms, error codes and parts the ticket names. Leave out greetings, appointments, names and anything about a person.
 - Do not mention people, neither "der Gast" nor the owner nor volunteers. Write impersonally or in the passive voice, for example "Ein Ersatzteil wird besorgt." instead of "Der Gast besorgt ein Ersatzteil.".
 - Do not guess causes. Write only what the ticket says.
-- When the ticket says only little about the defect, write only what it names, for example "Die Pumpe der Kaffeemaschine ist defekt." when "problem_reported" says "Pumpe". When it names nothing about the defect, write "Keine Details zum Defekt bekannt". Do not write that the device needs a repair, for example not "Reparaturbedürftig".
+- When the ticket says only little about the defect, write only what it names, for example "Die Pumpe der Kaffeemaschine ist defekt." when "problem_reported" says "Pumpe". Do not write that the device needs a repair, for example not "Reparaturbedürftig".
+- When the ticket names nothing about the defect, leave the field empty, also when the outcome is known. Not "Keine Details zum Defekt bekannt. Konnte repariert werden.".
 - If the ticket names several devices, write about the first one that is to be repaired, the one in the title.
-- Leave the field empty only when the ticket is not about a device to be repaired.
+- Leave the field empty also when the ticket is not about a device to be repaired.
 - Never explain your given answer.
 - Only answer with the value in the "problem" field inside the JSON structure.
