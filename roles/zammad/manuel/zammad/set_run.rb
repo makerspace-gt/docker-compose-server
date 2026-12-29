@@ -146,13 +146,20 @@ def web_done?(ticket)
                  .any? { |article| article.body.include?("Websuche nach „#{query}“") }
 end
 
+# The age counts at the event, not today: the year of the last date tag (the last appointment, ADR 86),
+# without one the year the ticket was created
+def event_year(ticket)
+  last = ticket.tag_list.grep(%r{\A\d{4}-\d{2}-\d{2}\z}).max
+  last ? last[0, 4].to_i : ticket.created_at.year
+end
+
 def web_apply(ticket, item)
   n8n = User.find_by!(login: 'n8n')
   answer = item['answer'] || {}
   sources = answer['sources'] || {}
   html = ->(text) { CGI.escapeHTML(text.to_s) }
   squash = ->(text) { text.to_s.downcase.gsub(%r{[^a-z0-9]}, '') }
-  year = Time.zone.today.year
+  year = event_year(ticket)
   changes = {}
 
   web_power = answer['power_supply'].to_s
