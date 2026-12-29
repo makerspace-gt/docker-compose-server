@@ -161,7 +161,8 @@ def web_apply(ticket, item)
   launch = answer['launch_year'].to_s[%r{\A\d{4}\z}]&.to_i
   if launch&.between?(1900, year) && ticket.product_age.blank? && ticket.year_of_manufacture.blank?
     changes['product_age'] = year - launch
-    changes['product_age_qualifier'] = 'at_least'
+    # Built in the launch year at the earliest, so the device is at most this old
+    changes['product_age_qualifier'] = 'at_most'
   end
 
   web_brand = answer['brand'].to_s.strip

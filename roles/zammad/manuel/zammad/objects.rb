@@ -85,7 +85,8 @@ field('year_of_manufacture', tr('Year of manufacture', 'Baujahr'), 'integer',
 # The uncertainty goes into product_age_qualifier, for example at_least for "at least 12 years"
 field('product_age', tr('Age in years', 'Alter in Jahren'), 'integer', { min: 0, max: 200, default: nil }, 1212)
 field('product_age_qualifier', tr('Age given as', 'Angabe zum Alter'), 'select',
-      choice({ 'exact' => %w[Exact genau], 'about' => %w[About etwa], 'at_least' => ['At least', 'mindestens'] }),
+      choice({ 'exact' => %w[Exact genau], 'about' => %w[About etwa], 'at_least' => ['At least', 'mindestens'],
+               'at_most' => ['At most', 'höchstens'] }),
       1214)
 field('power_supply', tr('Power source', 'Stromversorgung'), 'select',
       choice({ 'adapter'      => ['Power adapter', 'mit Netzteil'],

@@ -14,7 +14,7 @@ Stick to the following principles:
 - brand: the manufacturer, in the spelling the manufacturer uses, for example De'Longhi or Braun.
 - device_model: the model or type designation without brand and without the kind of device, for example Magnifica S or Bar Studio.
 - year_of_manufacture: the year with four digits, only when the ticket names the year of manufacture or purchase.
-- product_age: the age in years as a whole number. product_age_qualifier: "exact", "about" or "at_least". The web search note gives an age as "at_least" from the year the model came on the market.
+- product_age: the age in years as a whole number. product_age_qualifier: "exact", "about", "at_least" or "at_most". The web search note gives an age as "at_most" from the year the model came on the market, a device is not older than its model.
 - power_supply: one of the given options, only when the ticket or the web search note says how this device is powered.
 - Do not change a value only because it is written another way with the same meaning.
 - Never invent a value the ticket does not name.
