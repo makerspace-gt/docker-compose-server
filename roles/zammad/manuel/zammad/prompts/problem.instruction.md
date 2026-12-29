@@ -9,12 +9,13 @@ Stick to the following principles:
 - Name the kind of device in the text, for example "der Kaffeemaschine" or "des Staubsaugers", but not the brand or model.
 - First the defect that was found at the device, then what was done, for example cleaned, part replaced or spare part ordered.
 - Always end with the outcome: whether the device could be repaired and, when not, the reason.
-  - Take it from the field "repair_result" when it is set. Its value is English with the reason after "::", write it in German, for example "Fixed" as "Konnte repariert werden.", "Partly fixed" as "Konnte teilweise repariert werden.", "Not repaired::Spare part too expensive" as "Das Ersatzteil ist zu teuer." and "Postponed::Spare part ordered by the visitor" as "Der Gast besorgt ein Ersatzteil.".
+  - Take it from the field "repair_result" when it is set. Its value is English with the reason after "::", write it in German, for example "Fixed" as "Konnte repariert werden.", "Partly fixed" as "Konnte teilweise repariert werden.", "Not repaired::Spare part too expensive" as "Das Ersatzteil ist zu teuer." and "Postponed::Spare part ordered by the visitor" as "Ein Ersatzteil wird besorgt.".
   - When "repair_result" is empty, take it from the latest note or the field "solution". When the outcome is still open, say so, for example "Ob ein Ersatzteil besorgt wird, ist noch offen.".
   - When the ticket says nothing about the outcome, end with "Ergebnis nicht bekannt.".
 - Take what was found and done from the notes of the volunteers and coordinators. When there is no such note, write the defect as the guest describes it.
 - The fields "problem_reported", "problem_found" and "solution" are older fields of the ticket and count like notes of the volunteers. Take the defect from "problem_found", else from "problem_reported", and what was done from "solution".
 - Keep symptoms, error codes and parts the ticket names. Leave out greetings, appointments, names and anything about a person.
+- Do not mention people, neither "der Gast" nor the owner nor volunteers. Write impersonally or in the passive voice, for example "Ein Ersatzteil wird besorgt." instead of "Der Gast besorgt ein Ersatzteil.".
 - Do not guess causes. Write only what the ticket says.
 - When the ticket says only little about the defect, write only what it names, for example "Die Pumpe der Kaffeemaschine ist defekt." when "problem_reported" says "Pumpe". When it names nothing about the defect, write "Keine Details zum Defekt bekannt". Do not write that the device needs a repair, for example not "Reparaturbedürftig".
 - If the ticket names several devices, write about the first one that is to be repaired, the one in the title.
