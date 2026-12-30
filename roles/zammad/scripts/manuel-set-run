@@ -28,5 +28,31 @@ if ! flock -w 600 9; then
   echo "Es läuft schon ein Schritt" >&2
   exit 3
 fi
-docker cp /opt/containers/zammad/manuel/zammad/set_run.rb zammad-railsserver:/tmp/set_run.rb
-exec docker exec -e STEP="$1" -e TICKET="$2" zammad-railsserver bundle exec rails runner /tmp/set_run.rb < /dev/null
+# Up to three tries: a step without the line MANUEL_JSON was cut off, for example when Watchtower replaced the
+# container on 30.12.2026 at 04:17. Before each try wait until the railsserver is healthy, at most 10 minutes.
+out=$(mktemp)
+err=$(mktemp)
+trap 'rm -f "$out" "$err"' EXIT
+try=1
+while :; do
+  waited=0
+  until [ "$(docker inspect -f '{{.State.Health.Status}}' zammad-railsserver 2>/dev/null)" = healthy ]; do
+    if [ "$waited" -ge 600 ]; then
+      echo "zammad-railsserver ist seit 10 Minuten nicht bereit" >&2
+      exit 4
+    fi
+    sleep 10
+    waited=$((waited + 10))
+  done
+  code=0
+  docker cp /opt/containers/zammad/manuel/zammad/set_run.rb zammad-railsserver:/tmp/set_run.rb &&
+    docker exec -e STEP="$1" -e TICKET="$2" zammad-railsserver bundle exec rails runner /tmp/set_run.rb \
+      < /dev/null > "$out" 2> "$err" || code=$?
+  if grep -q '^MANUEL_JSON ' "$out" || [ "$try" -ge 3 ]; then
+    cat "$out"
+    cat "$err" >&2
+    exit "$code"
+  fi
+  try=$((try + 1))
+  sleep 30
+done
