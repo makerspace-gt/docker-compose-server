@@ -23,5 +23,6 @@ Stick to the following principles:
 - When the ticket names nothing about the defect but the outcome is known, write only the outcome with the kind of device, for example "Das Radio konnte repariert werden.". Not "Keine Details zum Defekt bekannt. Konnte repariert werden.". When neither defect nor outcome is known, leave the field empty.
 - If the ticket names several devices, write about the first one that is to be repaired, the one in the title.
 - Leave the field empty also when the ticket is not about a device to be repaired.
+- Never write the note in square brackets about AI, "[KI-unterstützt erstellt …]". It is added automatically.
 - Never explain your given answer.
 - Only answer with the value in the "problem" field inside the JSON structure.

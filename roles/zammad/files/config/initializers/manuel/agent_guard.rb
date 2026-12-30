@@ -13,6 +13,9 @@
 # only when a field changes. Instead of the template they get one checklist item per changed field, built from the
 # pattern in the template with old and new value.
 #
+# The finding (problem) an agent writes ends with the mark of MARKS, so it is marked as made with AI after
+# Art. 50 Abs. 2 of the AI Act also outside of Zammad, see docs/adr/0093-ki-befunde-nach-ai-act-kennzeichnen.adoc.
+#
 # Agents that write notes and agents of others are not affected.
 
 module ManuelAgentGuard
@@ -20,6 +23,7 @@ module ManuelAgentGuard
   REVIEW_PREFIX = 'MANUEL: Review '.freeze
   CLEAR = '-'.freeze
   FIELD = %r{\Aticket\.(\w+)\z}
+  MARKS = { 'problem' => '[KI-unterstützt erstellt gemäß Art. 50 Abs. 2 KI-VO]' }.freeze
 
   private
 
@@ -46,6 +50,7 @@ module ManuelAgentGuard
       super
       manuel_review_items(template_id, before) if template_id
     else
+      manuel_mark!(changes)
       changes.delete_if { |key, change| manuel_filled?(key) || manuel_invalid?(key, change) }
       super if changes.any?
     end
@@ -55,8 +60,22 @@ module ManuelAgentGuard
     ai_agent.name.start_with?(REVIEW_PREFIX)
   end
 
+  # Puts the mark once at the end of each field of MARKS, also when the model wrote it itself. Empty answers and "-" stay.
+  def manuel_mark!(changes)
+    MARKS.each do |field, mark|
+      change = changes["ticket.#{field}"]
+      next if !change.is_a?(Hash)
+
+      value = change['value'].to_s.gsub(mark, '').strip
+      next if value.empty? || value == CLEAR
+
+      change['value'] = "#{value} #{mark}"
+    end
+  end
+
   # Keeps only the fields the answer really changes, "-" becomes an empty value
   def manuel_review_changes!(changes)
+    manuel_mark!(changes)
     changes.delete_if do |key, change|
       field = key[FIELD, 1]
       next false if field.nil?
