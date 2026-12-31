@@ -201,7 +201,8 @@ if descriptions.present? && REVIEW_FIELDS.all? { |name| ObjectManager::Attribute
       'instruction'         => prompt.('instruction'),
       'instruction_context' => { 'object_attributes' => { 'device_type' => descriptions }
                                    .merge(%w[product_age_qualifier power_supply].index_with { |name| options.(name) }) },
-      'entity_context'      => { 'object_attributes' => ['title'] + REVIEW_FIELDS, 'articles' => 'all' },
+      # The older fields show the device of the appointment, ADR 96
+      'entity_context'      => { 'object_attributes' => ['title'] + REVIEW_FIELDS + OLD_PROBLEM_FIELDS, 'articles' => 'all' },
       'result_structure'    => REVIEW_FIELDS.index_with { 'string' },
     },
     action_definition: {

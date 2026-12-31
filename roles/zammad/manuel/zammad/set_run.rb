@@ -62,6 +62,31 @@ WEB_PROMPT = <<~TEXT.freeze
   %<results>s
 TEXT
 
+# Sometimes the model writes its reasons before the JSON, then Zammad cannot read the answer, also not on the third
+# try. Only in this run the last complete JSON object of the answer is taken, ADR 96
+module ManuelJsonAround
+  private
+
+  def transform_json_response(result)
+    cleaned = super
+    JSON.parse(cleaned)
+    cleaned
+  rescue JSON::ParserError
+    text = result.to_s
+    stop = text.rindex('}')
+    return cleaned if !stop
+
+    starts = (0...stop).select { |i| text[i] == '{' }.reverse
+    found = starts.lazy.map { |i| text[i..stop] }.find do |part|
+      JSON.parse(part).is_a?(Hash)
+    rescue JSON::ParserError
+      false
+    end
+    found || cleaned
+  end
+end
+AI::Provider.prepend(ManuelJsonAround) if defined?(AI::Provider) && AI::Provider.private_method_defined?(:transform_json_response)
+
 def finish(result, code = 0)
   puts "MANUEL_JSON #{result.to_json}"
   exit code
