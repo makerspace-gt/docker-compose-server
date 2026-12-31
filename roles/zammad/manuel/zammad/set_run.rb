@@ -33,8 +33,9 @@ WEB_PROMPT = <<~TEXT.freeze
   You read web search results about one device and answer with JSON only, no other text.
   Device: brand "%<brand>s", model "%<model>s", kind "%<kind>s".
   Keys:
-  - brand: the official spelling of the brand as the manufacturer writes it, or "" if the results do not show it.
-    The brand in the ticket may be misspelled or misheard, for example WMS for WMF or Chivo for Tchibo. Give the
+  - brand: the manufacturer in its official spelling, for example MEDION or PARI, or "" if the results do not show
+    it. A product line or sub-brand gives its manufacturer, for example Philips for Senseo or AVM for FRITZ!. The
+    brand in the ticket may be misspelled or misheard, for example WMS for WMF or Chivo for Tchibo. Give the
     brand the results show for such a device
   - launch_year: the year the model first came on the market as a number, or null if no result names it. Evidence is
     a test or article about this model with a date, "erhältlich seit", "gelistet seit", "released" or the year of a

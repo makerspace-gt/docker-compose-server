@@ -18,9 +18,11 @@
 # Problem as reported: a custom agent writes the defect as the guest describes it, with the prompt in
 # zammad/prompts/problem_reported.*, measured with eval/enrich.
 #
-# Device details: a custom agent takes over brand, model, age and power source when the guest names them, with the
-# prompt in zammad/prompts/device_details.*. zammad/catalog_defaults.rb suggests power source, hazards and safety
-# test from the device type.
+# Device details: a custom agent takes over brand, model, age and power source from the messages, transcripts and
+# notes, the web search note included, with the prompt in zammad/prompts/device_details.*. It sees the device type and
+# its own fields, so a run keeps what the web search or people entered. The title is only a hint, see
+# docs/adr/0075-geraet-und-defekt-auf-klick-erkennen.adoc. zammad/catalog_defaults.rb suggests power source, hazards
+# and safety test from the device type.
 #
 # Problem found: a custom agent writes what was found and done into the field problem, from request and notes, with
 # the prompt in zammad/prompts/problem.*, see docs/adr/0088-defekt-und-loesung-im-feld-befund-zusammenfassen.adoc.
@@ -130,7 +132,8 @@ if DETAILS.all? { |name| ObjectManager::Attribute.get(object: 'Ticket', name: na
       'role_description'    => prompt.('role'),
       'instruction'         => prompt.('instruction'),
       'instruction_context' => { 'object_attributes' => %w[product_age_qualifier power_supply].index_with { |name| options.(name) } },
-      'entity_context'      => { 'object_attributes' => ['title'], 'articles' => 'all' },
+      'entity_context'      => { 'object_attributes' => ['title'] + (%w[device_type] + DETAILS).select { |name| ObjectManager::Attribute.get(object: 'Ticket', name: name) },
+                                 'articles' => 'all' },
       'result_structure'    => DETAILS.index_with { 'string' },
     },
     action_definition: {
@@ -138,7 +141,7 @@ if DETAILS.all? { |name| ObjectManager::Attribute.get(object: 'Ticket', name: na
                                     .merge(checklist_mapping('details')),
       'skip_blank_values' => true,
     },
-    note:              'Brand, model, age and power source named by the guest, ADR 75, checklist ADR 82',
+    note:              'Brand, model, age and power source from messages and notes, ADR 75 and 96, checklist ADR 82',
   )
   agent_save(agent, true)
   recognise << agent

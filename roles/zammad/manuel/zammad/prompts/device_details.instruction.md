@@ -1,14 +1,15 @@
 Stick to the following principles:
 
-- brand: the manufacturer as written in the ticket, for example Miele or De'Longhi. Correct obvious misspellings of well known brands.
+- The ticket shows the current values of the fields. When a field already holds a value and nothing in the ticket says otherwise, answer it with an empty string, so the value stays.
+- brand: the manufacturer, not a product line or sub-brand, in the spelling the manufacturer uses, for example Miele, De'Longhi, MEDION or PARI, Philips for Senseo and AVM for FRITZ!. Correct obvious misspellings of well known brands. When the internal note "Websuche zu Marke und Bezeichnung" shows another spelling of the same brand, take that one, for example Canton for Kanton.
 - device_model: the model or type designation without brand and without the kind of device, for example S 5210 or EQ.6 plus. A product line without a number, like Thermomix, counts as model.
-- year_of_manufacture: the year with four digits, only when the ticket names the year of manufacture or purchase. Never calculate it from the age.
+- year_of_manufacture: the year with four digits, only when the ticket names the year of manufacture or purchase or the web search note gives the year the model came on the market. Never calculate it from the age.
 - product_age: the age in years as a whole number, only when the ticket names an age in years. Never calculate it from a year. Words like old or new are no age.
 - product_age_qualifier: how the age is given. "exact" for a plain number like "12 Jahre alt", "about" for "etwa", "ca." or "ungefähr", "at_least" for "mindestens", "über" or "bestimmt schon", "at_most" for "höchstens", "maximal" or "nicht älter als". Leave it empty when product_age is empty.
-- power_supply: how the ticket says this device is powered, for example "mit Akku" or "Netzteil". When the ticket does not say it, the usual power source of this kind of device, for example mains for a sewing machine, a vacuum cleaner with cord, a radio or a lamp, rechargeable for a mobile phone, an electric toothbrush or a cordless vacuum cleaner. Devices powered by a bicycle or a car, like bicycle lights or car radios, get adapter. Leave it empty only when the kind of device is unknown.
-- Apart from power_supply take over only what the ticket says. Never guess a brand from the kind of device or a model from the brand.
-- Use only what the guest says, in their messages or in the transcript of a voicemail. Ignore other internal notes and answers of volunteers.
-- If the ticket names several devices, take the first one that is to be repaired.
+- power_supply: how the ticket or the web search note says this device is powered, for example "mit Akku" or "Netzteil". mains means a plug for 230 V, adapter an external power supply, none a device without any power, like an office chair or a soda maker. When neither says it, the usual power source of this kind of device, taken from the field device_type when it is set, for example mains for a sewing machine, a vacuum cleaner with cord, a radio or a lamp, rechargeable for a mobile phone, an electric toothbrush or a cordless vacuum cleaner. Devices powered by a bicycle or a car, like bicycle lights or car radios, get adapter. Leave it empty only when the kind of device is unknown.
+- Use the messages of the guest, the transcripts of voicemails, the notes of volunteers and the internal note "Websuche zu Marke und Bezeichnung" with its sources. A note of a volunteer about the device at the appointment is more reliable than the request.
+- Apart from power_supply take over only what the ticket names. Never guess a brand from the kind of device or a model from the brand, and never write a brand that neither the ticket nor the web search note names.
+- The title names the device the ticket is about. Its words come from earlier values of brand and kind of device and may be outdated or misspelled, so take the values from the messages and notes, not from the title. If the ticket names several devices, take the one in the title, else the first one that is to be repaired.
 - Leave a field other than power_supply empty when the ticket does not name it.
 - Never explain your given answer.
 - Only answer with the values in the fields inside the JSON structure, all of them as strings.
