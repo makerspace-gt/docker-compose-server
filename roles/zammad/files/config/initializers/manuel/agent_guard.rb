@@ -9,7 +9,8 @@
 #
 # Agents whose name starts with "MANUEL: Review " may overwrite and empty fields, see
 # docs/adr/0089-felder-mit-einem-zweiten-agenten-berichtigen.adoc. They run also when all fields are filled. An empty
-# answer keeps the value, "-" empties the field, the same value as before is dropped. Other actions come along
+# answer keeps the value, "-" empties the field, the same value as before is dropped. A device type outside the list
+# of the agent, a C entry set by a person, stays. Other actions come along
 # only when a field changes. Instead of the template they get one checklist item per changed field, built from the
 # pattern in the template with old and new value.
 #
@@ -81,6 +82,8 @@ module ManuelAgentGuard
       next false if field.nil?
       next true if !change.is_a?(Hash) || !ticket.has_attribute?(field)
 
+      next true if manuel_outside_list?(field)
+
       value = change['value'].to_s.strip
       if value == CLEAR
         change['value'] = ''
@@ -88,6 +91,15 @@ module ManuelAgentGuard
       end
       value.empty? || value == ticket[field].to_s.strip || manuel_invalid?(key, change)
     end
+  end
+
+  # A device type the agent cannot choose, a C entry of the catalog, was set by a person from the whole catalog.
+  # The agent would only replace it with a more general entry from its list, like Stuhl for Bürostuhl, ADR 96
+  def manuel_outside_list?(field)
+    return false if field != 'device_type' || ticket.device_type.blank?
+
+    list = ai_agent.definition.to_h.dig('instruction_context', 'object_attributes', 'device_type')
+    list.is_a?(Hash) && !list.key?(ticket.device_type.to_s)
   end
 
   def manuel_filled?(key)
