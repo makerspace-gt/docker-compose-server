@@ -125,7 +125,8 @@ module ManuelAgentGuard
 
     ticket.reload
     texts = before.filter_map do |field, old|
-      next if old.to_s == ticket[field].to_s
+      # Only the mark of MARKS added is no change to check
+      next if manuel_unmarked(field, old) == manuel_unmarked(field, ticket[field])
 
       values = { 'field' => manuel_label(field), 'before' => manuel_shown(field, old),
                  'after' => manuel_shown(field, ticket[field]) }
@@ -143,6 +144,11 @@ module ManuelAgentGuard
       ids = texts.map { |text| checklist.items.create!(text: text, initial_clone: true).id.to_s }
       checklist.update!(sorted_item_ids: Array(checklist.sorted_item_ids).map(&:to_s) + ids)
     end
+  end
+
+  def manuel_unmarked(field, value)
+    mark = MARKS[field]
+    mark ? value.to_s.gsub(mark, '').strip : value.to_s
   end
 
   def manuel_locale

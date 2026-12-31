@@ -11,11 +11,11 @@ esac
 # shellcheck disable=SC2086
 set -- $cmd
 if [ $# -ne 2 ]; then
-  echo "Aufruf: <details|web|type|problem> <Ticket-ID>" >&2
+  echo "Aufruf: <details|web|type|problem|review|rewrite> <Ticket-ID>" >&2
   exit 2
 fi
 case "$1" in
-  details|web|type|problem) ;;
+  details|web|type|problem|review|rewrite) ;;
   *) echo "Unbekannter Schritt $1" >&2; exit 2 ;;
 esac
 if ! printf '%s' "$2" | grep -Eqx '[0-9]{1,9}'; then

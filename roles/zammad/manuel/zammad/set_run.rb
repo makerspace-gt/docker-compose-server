@@ -5,6 +5,14 @@
 #   STEP=details  asks the agent for brand, model, age and power source
 #   STEP=type     asks the agent for the device type
 #   STEP=problem  asks the agent for the problem found, ADR 88
+#   STEP=review   asks the agent "MANUEL: Review fields", which sees the current values, to check device type and
+#                 details again after the rules of ADR 96 and change only what the ticket contradicts, only when an
+#                 AI agent, System or n8n wrote one of these fields at some point
+#   STEP=rewrite  asks the agent "MANUEL: Review problem", which sees the current finding, to write it again after the
+#                 rules of ADR 96, only when an AI agent, System or n8n wrote the finding at some point. A finding a
+#                 person corrected keeps its facts. The result also says whether more than the mark of ADR 93
+#                 changed (reworded)
+#   review and rewrite are started by n8n/workflows/rewrite_problems.json and also give all values before and after
 #   STEP=web      searches brand and model in SearXNG on MANUEL, lets Gufo read the hits and writes the result as
 #                 user n8n, ADR 87. Without a model it searches brand and the name of the device type from the
 #                 catalog and only fixes the spelling of the brand. Without brand it does nothing, and also when
@@ -18,7 +26,8 @@ require 'json'
 require 'net/http'
 require 'uri'
 
-STEPS = { 'details' => 'MANUEL: Device details', 'type' => 'MANUEL: Device type', 'problem' => 'MANUEL: Problem' }.freeze
+STEPS = { 'details' => 'MANUEL: Device details', 'type' => 'MANUEL: Device type', 'problem' => 'MANUEL: Problem',
+          'review' => 'MANUEL: Review fields', 'rewrite' => 'MANUEL: Review problem' }.freeze
 FIELDS = %w[device_type brand device_model power_supply year_of_manufacture product_age product_age_qualifier
             problem].freeze
 # Checklist templates whose pattern gives one item per changed field, see zammad/texts/checklist.de.txt
@@ -85,7 +94,7 @@ def ask(agent, ticket, step)
   end
   changes = template.perform
   changes.delete('checklist.add_from_template')
-  id = template_id(step == 'problem' ? PROBLEM_TEMPLATE : FIELDS_TEMPLATE)
+  id = template_id(%w[problem rewrite].include?(step) ? PROBLEM_TEMPLATE : FIELDS_TEMPLATE)
   changes['checklist.add_from_template'] = { 'checklist_template_id' => id } if id
   run.send(:apply_perform_changes, template)
   nil
@@ -231,9 +240,31 @@ def web_apply(ticket, item)
   guard.send(:manuel_review_items, id, old)
 end
 
+# True when an AI agent, System or user n8n changed one of these fields at some point, like zammad/mark_problems.rb
+def by_ai?(ticket, names)
+  attributes = History::Attribute.where(name: names).pluck(:id)
+  return false if attributes.empty?
+
+  machine = [1, User.find_by(login: 'n8n')&.id].compact
+  History.where(history_object_id: History::Object.find_by!(name: 'Ticket').id, o_id: ticket.id,
+                history_attribute_id: attributes)
+         .any? { |entry| entry.sourceable_type == 'AI::Agent' || machine.include?(entry.created_by_id) }
+end
+
+# The finding without the mark of ADR 93, to see whether more than the mark changed
+def unmarked(value)
+  ManuelAgentGuard::MARKS.values.reduce(value.to_s) { |text, mark| text.gsub(mark, '') }.strip
+end
+
 error = nil
 skipped = nil
-if step == 'web'
+if step == 'rewrite' && ticket.problem.blank?
+  skipped = 'Kein Befund'
+elsif step == 'rewrite' && !by_ai?(ticket, ['problem'])
+  skipped = 'Befund nie von der KI geschrieben'
+elsif step == 'review' && !by_ai?(ticket, FIELDS - ['problem'])
+  skipped = 'Felder nie von der KI geschrieben'
+elsif step == 'web'
   begin
     if web_done?(ticket)
       skipped = 'Websuche für diese Marke und Bezeichnung schon gemacht'
@@ -254,4 +285,10 @@ if ticket.title != title
   finish({ id: ticket.id, number: ticket.number, error: 'Titel hatte sich geändert und wurde zurückgesetzt' }, 1)
 end
 changes = FIELDS.reject { |field| ticket[field] == before[field] }.index_with { |field| ticket[field] }
-finish({ id: ticket.id, number: ticket.number, step: step, changes: changes, skipped: skipped, error: error }.compact)
+extra = {}
+if %w[review rewrite].include?(step)
+  extra = { title: ticket.title, values_before: before, values_after: FIELDS.index_with { |field| ticket[field] } }
+  extra[:reworded] = unmarked(ticket.problem) != unmarked(before['problem']) if step == 'rewrite' && !skipped && !error
+end
+finish({ id: ticket.id, number: ticket.number, step: step, changes: changes, before: before.slice(*changes.keys),
+         skipped: skipped, error: error }.merge(extra).compact)
