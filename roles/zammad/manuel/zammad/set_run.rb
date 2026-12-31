@@ -12,7 +12,10 @@
 #                 rules of ADR 96, only when an AI agent, System or n8n wrote the finding at some point. A finding a
 #                 person corrected keeps its facts. The result also says whether more than the mark of ADR 93
 #                 changed (reworded)
-#   review and rewrite are started by n8n/workflows/rewrite_problems.json and also give all values before and after
+#   review and rewrite are started by n8n/workflows/rewrite_problems.json and also give all values before and after.
+#   With SINCE (an ISO time, the start of the run) a ticket whose finding the AI wrote since then counts as done and
+#   asks no model, and values_before holds each value before its first change since then. So a run that was cut
+#   off, and the trial run, still give one row per ticket with the original values, and n8n needs no history
 #   STEP=web      searches brand and model in SearXNG on MANUEL, lets Gufo read the hits and writes the result as
 #                 user n8n, ADR 87. Without a model it searches brand and the name of the device type from the
 #                 catalog and only fixes the spelling of the brand. Without brand it does nothing, and also when
@@ -73,6 +76,7 @@ UserInfo.current_user_id = 1
 TransactionDispatcher.request_options = -> { OFF }
 title = ticket.title
 before = FIELDS.index_with { |field| ticket[field] }
+since = ENV['SINCE'].present? ? Time.zone.parse(ENV['SINCE']) : nil
 
 def template_id(names)
   ChecklistTemplate.find_by(name: names, active: true)&.id&.to_s
@@ -240,15 +244,29 @@ def web_apply(ticket, item)
   guard.send(:manuel_review_items, id, old)
 end
 
-# True when an AI agent, System or user n8n changed one of these fields at some point, like zammad/mark_problems.rb
-def by_ai?(ticket, names)
-  attributes = History::Attribute.where(name: names).pluck(:id)
-  return false if attributes.empty?
+def field_history(ticket, names)
+  attributes = History::Attribute.where(name: names).to_h { |attribute| [attribute.id, attribute.name] }
+  entries = History.where(history_object_id: History::Object.find_by!(name: 'Ticket').id, o_id: ticket.id,
+                          history_attribute_id: attributes.keys).order(:id)
+  entries.map { |entry| [attributes[entry.history_attribute_id], entry] }
+end
 
+# True when an AI agent, System or user n8n changed one of these fields, at some point or since a time, like
+# zammad/mark_problems.rb
+def by_ai?(ticket, names, since = nil)
   machine = [1, User.find_by(login: 'n8n')&.id].compact
-  History.where(history_object_id: History::Object.find_by!(name: 'Ticket').id, o_id: ticket.id,
-                history_attribute_id: attributes)
-         .any? { |entry| entry.sourceable_type == 'AI::Agent' || machine.include?(entry.created_by_id) }
+  field_history(ticket, names).any? do |_, entry|
+    (entry.sourceable_type == 'AI::Agent' || machine.include?(entry.created_by_id)) &&
+      (since.nil? || entry.created_at >= since)
+  end
+end
+
+# Each value as it was before its first change since the time, Zammad keeps at most 500 characters in the history
+def values_at(ticket, current, since)
+  return current if since.nil?
+
+  first = field_history(ticket, current.keys).select { |_, entry| entry.created_at >= since }.uniq(&:first)
+  current.merge(first.to_h { |name, entry| [name, entry.value_from.to_s] })
 end
 
 # The finding without the mark of ADR 93, to see whether more than the mark changed
@@ -258,7 +276,9 @@ end
 
 error = nil
 skipped = nil
-if step == 'rewrite' && ticket.problem.blank?
+if %w[review rewrite].include?(step) && since && by_ai?(ticket, ['problem'], since)
+  skipped = "Befund seit #{since.iso8601} schon von der KI geschrieben"
+elsif step == 'rewrite' && ticket.problem.blank?
   skipped = 'Kein Befund'
 elsif step == 'rewrite' && !by_ai?(ticket, ['problem'])
   skipped = 'Befund nie von der KI geschrieben'
@@ -287,8 +307,9 @@ end
 changes = FIELDS.reject { |field| ticket[field] == before[field] }.index_with { |field| ticket[field] }
 extra = {}
 if %w[review rewrite].include?(step)
-  extra = { title: ticket.title, values_before: before, values_after: FIELDS.index_with { |field| ticket[field] } }
-  extra[:reworded] = unmarked(ticket.problem) != unmarked(before['problem']) if step == 'rewrite' && !skipped && !error
+  original = values_at(ticket, before, since)
+  extra = { title: ticket.title, values_before: original, values_after: FIELDS.index_with { |field| ticket[field] } }
+  extra[:reworded] = unmarked(ticket.problem) != unmarked(original['problem']) if step == 'rewrite' && !error
 end
 finish({ id: ticket.id, number: ticket.number, step: step, changes: changes, before: before.slice(*changes.keys),
          skipped: skipped, error: error }.merge(extra).compact)

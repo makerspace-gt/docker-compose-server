@@ -1,6 +1,6 @@
 #!/bin/sh
 # Forced command for the SSH key of n8n in /root/.ssh/authorized_keys, see ADR 91 in the MANUEL repo,
-# docs/adr/0091-laeufe-am-satz-aus-n8n-per-ssh-starten.adoc. Accepts only "<step> <ticket id>" and runs one step of
+# docs/adr/0091-laeufe-am-satz-aus-n8n-per-ssh-starten.adoc. Accepts only "<step> <ticket id> [start time]" and runs one step of
 # manuel/zammad/set_run.rb for that ticket in the railsserver, one step at a time. The step web searches itself.
 set -euf
 cmd=${SSH_ORIGINAL_COMMAND:-}
@@ -10,8 +10,13 @@ case "$cmd" in
 esac
 # shellcheck disable=SC2086
 set -- $cmd
-if [ $# -ne 2 ]; then
-  echo "Aufruf: <details|web|type|problem|review|rewrite> <Ticket-ID>" >&2
+if [ $# -ne 2 ] && [ $# -ne 3 ]; then
+  echo "Aufruf: <details|web|type|problem|review|rewrite> <Ticket-ID> [Startzeit wie 2026-12-31T11:00:00Z]" >&2
+  exit 2
+fi
+since=${3:-}
+if [ -n "$since" ] && ! printf '%s' "$since" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'; then
+  echo "Keine Startzeit $since" >&2
   exit 2
 fi
 case "$1" in
@@ -46,7 +51,7 @@ while :; do
   done
   code=0
   docker cp /opt/containers/zammad/manuel/zammad/set_run.rb zammad-railsserver:/tmp/set_run.rb &&
-    docker exec -e STEP="$1" -e TICKET="$2" zammad-railsserver bundle exec rails runner /tmp/set_run.rb \
+    docker exec -e STEP="$1" -e TICKET="$2" -e SINCE="$since" zammad-railsserver bundle exec rails runner /tmp/set_run.rb \
       < /dev/null > "$out" 2> "$err" || code=$?
   if grep -q '^MANUEL_JSON ' "$out" || [ "$try" -ge 3 ]; then
     cat "$out"

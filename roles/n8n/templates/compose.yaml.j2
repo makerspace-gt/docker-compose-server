@@ -18,8 +18,9 @@ services:
       EXECUTIONS_DATA_PRUNE: "true"
       # hours, 14 days
       EXECUTIONS_DATA_MAX_AGE: "336"
-      # below the memory limit, so node frees memory before the container is killed
-      NODE_OPTIONS: --max-old-space-size=768
+      # below the memory limit, so node frees memory before the container is killed. 2G since 31.12.2026, a run
+      # over 445 tickets of MANUEL hit 1G
+      NODE_OPTIONS: --max-old-space-size=1536
       # The nodes for files read and write only below this folder
       N8N_RESTRICT_FILE_ACCESS_TO: /home/node/.n8n-files
     volumes:
@@ -50,7 +51,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1G
+          memory: 2G
 
   # The database is SQLite in the volume, n8n writes it seldom, so the copy of the volume is enough
   n8n-resticker:
