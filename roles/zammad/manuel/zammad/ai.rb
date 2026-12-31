@@ -8,7 +8,9 @@
 # Categorizer: fills the device type of new tickets in Repairs::Requests and Repairs, see
 # docs/adr/0040-mit-dem-ticket-categorizer-von-zammad-beginnen.adoc. It offers the A and B entries of
 # MANUEL_CATEGORIZER_CLASSES (default eval/categorizer/abc.tsv, also in the image and the
-# container). Zammad sends the key of a tree option as its
+# container) and every entry of the catalog that a ticket already has as device type, see
+# docs/adr/0084-auswahl-des-categorizer-um-genutzte-eintraege-erweitern.adoc. The agent Review fields gets the
+# same list. Zammad sends the key of a tree option as its
 # label, so every description starts with the German name, see
 # docs/adr/0059-art-des-geraets-als-durchsuchbares-baum-feld.adoc. d3:9b checks the result afterwards,
 # see zammad/category_check.rb. Zammad merges the definition of the agent over the one of its type, so the agent
@@ -67,11 +69,14 @@ catalog_path = ENV.fetch('MANUEL_CATALOG', File.expand_path('../katalog/kategori
 
 if File.exist?(classes_path) && File.exist?(catalog_path) && ObjectManager::Attribute.get(object: 'Ticket', name: 'device_type')
   catalog = CSV.read(catalog_path, col_sep: "\t", headers: true, quote_char: "\x00").to_h { |row| [row['key'], row] }
+  # A and B, and every entry people already chose for a ticket, ADR 84
+  used = Ticket.where.not(device_type: [nil, '']).distinct.pluck(:device_type).map(&:to_s)
   chosen = CSV.read(classes_path, col_sep: "\t", headers: true, quote_char: "\x00")
-              .select { |row| %w[A B].include?(row['class']) && catalog.key?(row['key']) }
-  descriptions = chosen.to_h do |row|
-    entry = catalog[row['key']]
-    [row['key'], [entry['name'], entry['description']].compact_blank.map { |text| text.strip.chomp('.') }.join('. ')]
+              .select { |row| %w[A B].include?(row['class']) }.map { |row| row['key'] }
+  keys = (chosen | used).select { |key| catalog.key?(key) }
+  descriptions = keys.to_h do |key|
+    entry = catalog[key]
+    [key, [entry['name'], entry['description']].compact_blank.map { |text| text.strip.chomp('.') }.join('. ')]
   end
 
   agent = AI::Agent.find_or_initialize_by(name: CATEGORIZER_AGENT)
